@@ -1,5 +1,7 @@
 url: "https://dragonfury.club"
 profile_dir: "./chrome-profile"
+cdp_url: ""              # connect to an already-running Chrome via CDP (e.g. http://127.0.0.1:9222); leave empty to auto-probe
+auto_hook: true          # on start, auto-hook to an existing Chrome debug session when available; falls back to launching
 adapter: browser
 viewport: [1366, 768]
 fps: 30

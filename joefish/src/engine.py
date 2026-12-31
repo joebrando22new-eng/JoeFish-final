@@ -102,6 +102,13 @@ def veto_rate(hist):
     return sum(hist) / len(hist)
 
 
+def _as_frame(frame):
+    """Adapters' screenshot() returns PNG bytes; the validator needs an ndarray."""
+    if isinstance(frame, (bytes, bytearray)):
+        return cv2.imdecode(np.frombuffer(bytes(frame), np.uint8), cv2.IMREAD_COLOR)
+    return frame
+
+
 def push_trace(trace, t, rate, cap=600):
     """Append one (seconds, rate) point, keeping the newest `cap`."""
     trace.append((round(float(t), 1), round(float(rate), 3)))
@@ -444,7 +451,7 @@ class Engine:
         deadline = time.monotonic() + 1.5
         for _ in range(tries):
             try:
-                frame = await adapter.screenshot()
+                frame = _as_frame(await adapter.screenshot())
             except Exception as e:
                 self.log(f"field preflight capture error: {e}")
                 frame = None
@@ -460,7 +467,7 @@ class Engine:
     async def _repair_fields(self, adapter, prof, tries=5):
         """Adopt the first OCR-readable rect that passes the negative controls."""
         try:
-            frame = await adapter.screenshot()
+            frame = _as_frame(await adapter.screenshot())
         except Exception as e:
             self.log(f"field repair capture error: {e}")
             return False
@@ -495,10 +502,46 @@ class Engine:
         open_spec["profile_dir"] = str(p_dir)
         open_spec.setdefault("viewport", cfg.get("viewport", [1366, 768]))
         open_spec.setdefault("fps", cfg.get("fps", 30))
+        open_spec.setdefault("url", cfg.get("url", ""))
+        open_spec.setdefault("cdp_url", cfg.get("cdp_url", ""))
+        open_spec.setdefault("auto_hook", bool(cfg.get("auto_hook", True)))
         open_spec.setdefault("on_log", self.log)
 
         a = self.adapter = self._make_adapter(self.adapter_kind)
         await a.open(open_spec)
+        # Adapter may rescale rect when hooking to an existing Chrome window.
+        scaled_hook = False
+        actual = a.bounds() if hasattr(a, "bounds") else None
+        if actual and len(actual) == 4:
+            ar = [int(v) for v in actual]
+            if ar[2] > 0 and ar[3] > 0 and ar != list(prof["rect"]):
+                self.log(f"adapter rect -> {ar} (profile was {prof['rect']})")
+                prof = dict(prof)
+                prof["rect"] = ar
+                # scale point-based geometry proportionally
+                pr = list(self.profile["rect"]) if self.profile else ar
+                ow, oh = float(pr[2]) or 1.0, float(pr[3]) or 1.0
+                nw, nh = float(ar[2]) or 1.0, float(ar[3]) or 1.0
+                sx, sy = nw / ow, nh / oh
+                def _sp(pt):
+                    return [int(round(pt[0] * sx)), int(round(pt[1] * sy))]
+                if "cannon_anchor" in prof:
+                    prof["cannon_anchor"] = _sp(prof["cannon_anchor"])
+                if isinstance(prof.get("foreign_cannons"), dict):
+                    prof["foreign_cannons"] = {k: _sp(v) for k, v in prof["foreign_cannons"].items()}
+                for key in ("hud_fields", "hud_foreign", "legend_rects"):
+                    if isinstance(prof.get(key), dict):
+                        prof[key] = {k: [int(round(v[0]*sx)), int(round(v[1]*sy)), int(round(v[2]*sx)), int(round(v[3]*sy))] for k, v in prof[key].items()}
+                for key in ("jackpot_rect", "banner_rect"):
+                    if isinstance(prof.get(key), (list, tuple)) and len(prof[key]) == 4:
+                        v = prof[key]
+                        prof[key] = [int(round(v[0]*sx)), int(round(v[1]*sy)), int(round(v[2]*sx)), int(round(v[3]*sy))]
+                for key in ("wager_minus", "wager_plus", "skill_point"):
+                    if isinstance(prof.get(key), (list, tuple)) and len(prof[key]) == 2:
+                        prof[key] = _sp(prof[key])
+                self.profile = prof
+                scaled_hook = True
+        W, H = prof["rect"][2], prof["rect"][3]
 
         self.fieldmem = FieldMemory(self.base_dir / "fields" / f"{self.slug}.json")
         self.tuner = SelfTuner(cfg, path=self.base_dir / "tuning" / f"{self.slug}.json")
@@ -509,8 +552,13 @@ class Engine:
             elif await self._repair_fields(a, prof):
                 self.log(f"field rect replaced by OCR proposal ({f_reason})")
             else:
-                self.log(f"field validation refused ({f_reason}); bundled geometry restored")
-                apply_geometry(prof, bundled_geometry())
+                if scaled_hook:
+                    # Hooked/scaled session: keep the scaled geometry; bundled coords
+                    # are in the original profile space and would be wrong here.
+                    self.log(f"field validation refused ({f_reason}); keeping scaled geometry for hooked session")
+                else:
+                    self.log(f"field validation refused ({f_reason}); bundled geometry restored")
+                    apply_geometry(prof, bundled_geometry())
                 W, H = prof["rect"][2], prof["rect"][3]
 
         values = {

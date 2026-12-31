@@ -4,6 +4,8 @@ from copy import deepcopy
 DEFAULTS = {
     "url": "https://dragonfury.club",
     "profile_dir": "./chrome-profile",
+    "cdp_url": "",
+    "auto_hook": True,
     "adapter": "browser",
     "viewport": [1366, 768],
     "fps": 30,
@@ -91,6 +93,11 @@ def validate_config(cfg: dict) -> list[str]:
         v = cfg.get(sk)
         if not isinstance(v, str) or not v.strip():
             e.append(f"{sk} must be a non-empty string")
+    cdp = cfg.get("cdp_url")
+    if not isinstance(cdp, str):
+        e.append(f"cdp_url must be a string: {cdp!r}")
+    if not isinstance(cfg.get("auto_hook"), bool):
+        e.append(f"auto_hook must be a bool: {cfg.get('auto_hook')!r}")
 
     if cfg.get("adapter") not in ADAPTERS:
         e.append(f"adapter {cfg.get('adapter')!r} not in {ADAPTERS}")

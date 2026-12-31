@@ -1,7 +1,9 @@
 """Browser adapter using CDP screencast frames and synthetic CDP input only (zero DOM reads)."""
 import asyncio
 import base64
+import json
 import os
+import urllib.request
 from pathlib import Path
 import sys
 import cv2
@@ -52,26 +54,152 @@ class BrowserAdapter(Adapter):
             launch_kwargs["channel"] = spec["channel"]
 
         self.pw = await async_playwright().start()
-        self.ctx = await self._launch_context(
-            profile_dir,
-            launch_kwargs,
-            browsers_dir=browsers_dir,
-            log_fn=spec.get("on_log"),
-        )
-        self.page = self.ctx.pages[0] if self.ctx.pages else await self.ctx.new_page()
-        self.dpr = 1.0
-        self.cdp = await self.ctx.new_cdp_session(self.page)
-        if not headless and not fixed_viewport:
-            await self._maximize_window()
-        await self.page.goto(spec["url"], wait_until="domcontentloaded")
+        self._external = False
+        self.browser = None
+        self.ctx = None
+        self.page = None
+
+        cdp_url = (spec.get("cdp_url") or "").strip()
+        auto_hook = bool(spec.get("auto_hook", True))
+        hooked = False
+        if cdp_url or auto_hook:
+            hooked = await self._try_hook(cdp_url, spec, log_fn=spec.get("on_log"))
+
+        if not hooked:
+            self.ctx = await self._launch_context(
+                profile_dir,
+                launch_kwargs,
+                browsers_dir=browsers_dir,
+                log_fn=spec.get("on_log"),
+            )
+            self.page = self.ctx.pages[0] if self.ctx.pages else await self.ctx.new_page()
+            self._external = False
+            self.dpr = 1.0
+            self.cdp = await self.ctx.new_cdp_session(self.page)
+            if not headless and not fixed_viewport:
+                await self._maximize_window()
+            await self.page.goto(spec["url"], wait_until="domcontentloaded")
+
         await self._sync_viewport_metrics()
-        self.rect = self._resolve(spec.get("rect"))
+        # When hooked to an existing Chrome window, the live viewport may differ
+        # from the configured viewport. Adapt the coordinate space so profile
+        # rect/clicks map to the actual page.
+        if self._external and self.css_w > 0 and self.css_h > 0:
+            if abs(self.css_w - self.vw) > 2 or abs(self.css_h - self.vh) > 2:
+                old_vw, old_vh = float(self.vw), float(self.vh)
+                new_vw, new_vh = float(self.css_w), float(self.css_h)
+                rect = self._resolve(spec.get("rect"))
+                sx = new_vw / old_vw if old_vw > 0 else 1.0
+                sy = new_vh / old_vh if old_vh > 0 else 1.0
+                rect = [int(round(rect[0] * sx)), int(round(rect[1] * sy)),
+                        int(round(rect[2] * sx)), int(round(rect[3] * sy))]
+                spec["_resolved_rect"] = rect
+                self.vw, self.vh = int(new_vw), int(new_vh)
+                print(f"hooked viewport {old_vw:.0f}x{old_vh:.0f} -> {new_vw:.0f}x{new_vh:.0f}; scaled rect to {rect}", flush=True)
+        self.rect = self._resolve(spec.get("_resolved_rect") or spec.get("rect"))
         self.img, self.ts = None, 0.0
+        self._cast_restart = 0.0
         self.cdp.on("Page.screencastFrame", self._on_frame)
-        await self.cdp.send(
-            "Page.startScreencast",
-            {"format": "jpeg", "quality": 85, "everyNthFrame": 1},
-        )
+        await self._start_screencast()
+
+    async def _try_hook(self, cdp_url, spec, log_fn=None):
+        """Attach to an already-running Chrome over CDP. Returns True on success."""
+        candidates = [cdp_url] if cdp_url else []
+        if not cdp_url:
+            for port in (9222, 9223, 9333):
+                candidates.append(f"http://127.0.0.1:{port}")
+        for url in candidates:
+            if not url:
+                continue
+            try:
+                if not await asyncio.to_thread(self._cdp_alive, url):
+                    continue
+                browser = await self.pw.chromium.connect_over_cdp(url, timeout=5000)
+                page = self._pick_page(browser, spec.get("url") or "")
+                if page is None:
+                    try:
+                        await browser.close()
+                    except Exception:
+                        pass
+                    continue
+                self.browser = browser
+                self.ctx = page.context
+                self.page = page
+                self._external = True
+                self.dpr = 1.0
+                self.cdp = await self.ctx.new_cdp_session(self.page)
+                try:
+                    await self.page.bring_to_front()
+                except Exception:
+                    pass
+                # If the hooked page is not already on the target URL, navigate it.
+                target = (spec.get("url") or "").strip()
+                if target:
+                    cur = ""
+                    try:
+                        cur = self.page.url or ""
+                    except Exception:
+                        cur = ""
+                    if target not in cur:
+                        try:
+                            await self.page.goto(target, wait_until="domcontentloaded")
+                        except Exception:
+                            pass
+                msg = f"hooked existing Chrome via CDP {url} -> {getattr(self.page, 'url', '')}"
+                print(msg, flush=True)
+                if callable(log_fn):
+                    log_fn(msg)
+                return True
+            except Exception as exc:
+                if callable(log_fn):
+                    log_fn(f"CDP hook failed for {url}: {exc}")
+                continue
+        return False
+
+    @staticmethod
+    def _cdp_alive(url):
+        try:
+            req = urllib.request.Request(url.rstrip("/") + "/json/version", method="GET")
+            with urllib.request.urlopen(req, timeout=1.0) as r:
+                data = json.loads(r.read().decode("utf-8", errors="ignore") or "{}")
+            return isinstance(data, dict) and bool(data.get("webSocketDebuggerUrl") or data.get("Browser"))
+        except Exception:
+            return False
+
+    @staticmethod
+    def _pick_page(browser, target_url):
+        pages = []
+        for ctx in getattr(browser, "contexts", []) or []:
+            pages.extend(getattr(ctx, "pages", []) or [])
+        if not pages:
+            return None
+        target = (target_url or "").lower()
+        # Prefer exact/substring URL match.
+        for p in pages:
+            try:
+                u = (p.url or "").lower()
+            except Exception:
+                u = ""
+            if target and (target in u or u in target or (target.split("//")[-1].split("/")[0] and target.split("//")[-1].split("/")[0] in u)):
+                return p
+        # Prefer a non-blank page.
+        for p in pages:
+            try:
+                u = (p.url or "").lower()
+            except Exception:
+                u = ""
+            if u and u not in ("about:blank", "chrome://newtab/", "chrome://new-tab-page/"):
+                return p
+        return pages[0]
+
+    async def _start_screencast(self):
+        try:
+            await self.cdp.send(
+                "Page.startScreencast",
+                {"format": "jpeg", "quality": 85, "everyNthFrame": 1},
+            )
+        except Exception:
+            pass
 
     async def _maximize_window(self):
         """Best-effort CDP maximize so saved profile bounds never clip the page."""
@@ -195,6 +323,35 @@ class BrowserAdapter(Adapter):
         end = asyncio.get_running_loop().time() + timeout
         while self.ts <= after and asyncio.get_running_loop().time() < end:
             await asyncio.sleep(0.004)
+        # The screencast stream can die silently (navigation/reload, or a
+        # stalled session that errors "already active" on restart): if no
+        # frame has arrived for over a second, grab a fresh screenshot and
+        # serve that instead of a stale image forever.
+        now = asyncio.get_running_loop().time()
+        if now - self.ts > 1.0 and now - getattr(self, "_cast_restart", 0.0) > 1.0:
+            self._cast_restart = now
+            await self._start_screencast()
+            try:
+                raw = await self.page.screenshot(scale="css")
+                arr = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+                if arr is not None and arr.size:
+                    raw_h, raw_w = arr.shape[:2]
+                    sx = (raw_w / float(self.vw)) if self.vw > 0 else 1.0
+                    sy = (raw_h / float(self.vh)) if self.vh > 0 else sx
+                    x = max(0, min(int(round(self.rect[0] * sx)), raw_w - 1))
+                    y = max(0, min(int(round(self.rect[1] * sy)), raw_h - 1))
+                    w = max(1, int(round(self.rect[2] * sx)))
+                    h = max(1, int(round(self.rect[3] * sy)))
+                    crop = arr[y : y + h, x : x + w]
+                    if crop.size:
+                        self.img = cv2.resize(
+                            crop, (self.rect[2], self.rect[3]), interpolation=cv2.INTER_AREA
+                        )
+                        self.ts = asyncio.get_running_loop().time()
+                        if self.vw > 0:
+                            self.dpr = raw_w / float(self.vw)
+            except Exception:
+                pass
         return Frame(self.img, self.ts, self.dpr)
 
     async def _mouse(self, kind, x, y, held=False):
@@ -257,6 +414,26 @@ class BrowserAdapter(Adapter):
         await self.release(x, y)
 
     async def close(self):
+        if getattr(self, "_external", False):
+            # Hooked to the user's real Chrome: stop our screencast, detach.
+            for fn in (
+                lambda: self.cdp.send("Page.stopScreencast"),
+            ):
+                try:
+                    await fn()
+                except Exception:
+                    pass
+            try:
+                if getattr(self, "browser", None) is not None:
+                    await self.browser.close()  # disconnects CDP, does not kill Chrome
+            except Exception:
+                pass
+            try:
+                if getattr(self, "pw", None) is not None:
+                    await self.pw.stop()
+            except Exception:
+                pass
+            return
         for fn in (
             lambda: self.cdp.send("Page.stopScreencast"),
             self.ctx.close,
