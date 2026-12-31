@@ -6,6 +6,7 @@ import queue
 import random
 import threading
 import time
+from collections import deque
 from pathlib import Path
 import cv2
 import numpy as np
@@ -92,6 +93,20 @@ def apply_field_veto(td, mult):
     return td
 
 
+def veto_rate(hist):
+    """Share of recent decisions the field veto suppressed, 0.0 when empty."""
+    if not hist:
+        return 0.0
+    return sum(hist) / len(hist)
+
+
+def push_trace(trace, t, rate, cap=600):
+    """Append one (seconds, rate) point, keeping the newest `cap`."""
+    trace.append((round(float(t), 1), round(float(rate), 3)))
+    del trace[:-cap]
+    return trace
+
+
 class Engine:
     def __init__(self, base_dir=None, adapter_factory=None):
         configure_tesseract()
@@ -114,6 +129,8 @@ class Engine:
             "error": "",
             "jackpot": None,
             "others": 0,
+            "veto_rate": 0.0,
+            "veto": 0,
         }
         self.thread = self.loop = None
         self.stop_evt = threading.Event()
@@ -149,6 +166,9 @@ class Engine:
         self.tuner = None
         self._last_state_key = None
         self._leave_logged = False
+        self._veto_hist = deque(maxlen=200)
+        self._veto_trace = []
+        self._veto_last = 0.0
 
     def log(self, m):
         self.events.put(f"{time.strftime('%H:%M:%S')}  {m}")
@@ -335,6 +355,9 @@ class Engine:
         self.stop_evt.clear()
         self.paused = False
         self.status.update(state="starting", dry=self.dry, error="")
+        self._veto_hist.clear()
+        self._veto_trace.clear()
+        self._veto_last = 0.0
         self.thread = threading.Thread(target=self._boot, daemon=True)
         self.thread.start()
 
@@ -842,11 +865,14 @@ class Engine:
                 # memory has to change behaviour or it is only a log. Attribute
                 # the shot under the pre-veto action so the bucket can rehabilitate.
                 _attrib_regime = td.action
+                _vetoed = False
                 _td2 = apply_field_veto(td, _fm)
                 if _td2 is not td:
+                    _vetoed = True
                     td = _td2
                     self.status["table"] = td.action
                     self.status["note"] = "field veto: known-bad conditions"
+                self._veto_hist.append(1 if _vetoed else 0)
                 if td.action == "LEAVE":
                     if not self._leave_logged:
                         self.log("table leave: " + ",".join(td.reasons))
@@ -963,6 +989,9 @@ class Engine:
                     aim.current = None
 
                 el = max(now - started, 1e-6)
+                if now - self._veto_last >= 2.0:
+                    self._veto_last = now
+                    push_trace(self._veto_trace, el, veto_rate(self._veto_hist))
                 self.status.update(
                     shots=int(ledger.n),
                     elapsed=int(el),
@@ -973,6 +1002,8 @@ class Engine:
                     rtp=round(ledger.rtp(), 4),
                     z=round(ledger.z(), 2),
                     others=self.observer.others(),
+                    veto=sum(self._veto_hist),
+                    veto_rate=round(veto_rate(self._veto_hist), 3),
                 )
                 await ctl.pace(self.book, random)
         finally:

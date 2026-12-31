@@ -49,9 +49,9 @@ geometry or `shot_hold_s` is wrong, not the gates.
 
 - [ ] buckets accumulate: `fields/<slug>.json` grows in `n` and `wagered`
 - [ ] a bucket reaches known (wagered ≥ 25) within ~30 min
-- [ ] `field veto: known-bad conditions` appears at most occasionally; if it
-  fires on nearly every tick, the bucket is over-fitting one bad stretch —
-  raise `MIN_WAGER` rather than lowering `FIELD_VETO`
+- [ ] **field veto** tile stays under 10% (grey); amber 10–25% means a live
+  bucket is genuinely bad; red above 25% means it is stale or over-fitted —
+  stop and let decay clear it, or raise `MIN_WAGER`
 
 ## 5. Rollback
 

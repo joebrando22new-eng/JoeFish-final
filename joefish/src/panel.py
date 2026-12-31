@@ -358,6 +358,11 @@ def learn_state():
     }
 
 
+@app.get("/api/veto_trace")
+def veto_trace():
+    return {"points": list(eng._veto_trace)}
+
+
 @app.get("/api/habits")
 def habits_state():
     if not eng.book:

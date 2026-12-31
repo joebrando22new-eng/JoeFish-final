@@ -11,7 +11,7 @@
 <button id="stopAttempts">Stop attempts</button><span id="err"></span></div>
 <div class="tiles"><div><label>balance</label><b id="balance">—</b></div>
 <div><label>wager</label><b id="wager">1</b></div><div><label>shots/min</label><b id="spm">0</b></div>
-<div><label>return</label><b id="rtp">—</b></div></div>
+<div><label>return</label><b id="rtp">—</b></div><div><label>field veto</label><b id="veto">—</b></div></div>
 <img id="feed" alt="preview"><div id="acc"></div><p id="note"></p><pre id="log"></pre></section>
 <section id="cal" hidden><p class="hint">Capture, drag a box, pick a role, save.</p>
 <div class="row"><button id="cap">Capture</button><select id="role">
@@ -28,6 +28,8 @@
 <section id="tune" hidden><div class="grid" id="tuneGrid"></div>
 <button id="saveTune" class="primary">Save</button></section>
 <section id="learn" hidden><p id="learnMeta" class="hint"></p>
+<h3>Field veto rate</h3><canvas id="vetoCv" width="880" height="140"></canvas>
+<p class="hint">Share of the last 200 decisions suppressed by field memory, sampled every 2s.</p>
 <table><thead><tr><th>class</th><th>n</th><th>conversion</th></tr></thead>
 <tbody id="learnRows"></tbody></table><h3>Habits</h3>
 <table><thead><tr><th>habit</th><th>value</th><th>source</th><th>support</th></tr></thead>

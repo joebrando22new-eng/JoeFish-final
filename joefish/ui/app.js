@@ -31,6 +31,11 @@ setInterval(async () => {
   $("#note").textContent = s.note || "";
   if (s.log) $("#log").textContent = s.log.concat(($("#log").textContent || "").split("\n")).slice(0, 80).join("\n");
   $("#acc").textContent = `${s.others ?? 0} other seats · ${s.shots ?? 0} shots`;
+  const vr = typeof s.veto_rate === "number" ? s.veto_rate : null;
+  const vb = $("#veto");
+  vb.textContent = vr === null ? "—" : (vr * 100).toFixed(0) + "%";
+  vb.style.color = vr === null ? "" : vr >= 0.25 ? "#f85149" : vr >= 0.10 ? "#f0a63c" : "";
+  vb.title = vr === null ? "" : `${s.veto ?? 0} of the last 200 decisions suppressed by field memory`;
 }, 900);
 
 const TUNE = { fps: 1, bullet_speed_px_s: 10, hysteresis: .01, still_px: 1, reaction_ms: 1,
@@ -183,12 +188,30 @@ $("#runCost").onclick = () => api(`/api/costcal/${SLUG}`, "POST")
 async function loadLearn() {
   const d = await api("/api/learn");
   $("#learnMeta").textContent = `${d.others} other seats · ${d.n} learned · ${d.hits} kills`;
+  drawVeto(await api("/api/veto_trace"));
   $("#learnRows").innerHTML = (d.read || []).map(r =>
     `<tr><td>${r.cls}</td><td>${r.n}</td><td>${(r.rate * 100).toFixed(1)}%</td></tr>`).join("");
   const h = await api("/api/habits");
   $("#habitRows").innerHTML = (h.habits || []).map(x =>
     `<tr><td>${x.name}</td><td>${typeof x.value === "object" ? JSON.stringify(x.value) : x.value}</td>
      <td>${x.source}</td><td>${x.support}</td></tr>`).join("");
+}
+function drawVeto(t) {
+  const cv = $("#vetoCv"), x = cv.getContext("2d");
+  x.clearRect(0, 0, cv.width, cv.height);
+  const pts = (t && t.points) || [];
+  x.strokeStyle = "#2b3440"; x.lineWidth = 1;
+  x.beginPath(); x.moveTo(0, cv.height - 1); x.lineTo(cv.width, cv.height - 1); x.stroke();
+  if (pts.length < 2) { x.fillStyle = "#7d8590"; x.fillText("no data yet", 8, 18); return; }
+  const tMax = Math.max(...pts.map(p => p[0])) || 1;
+  const y = v => cv.height - 1 - Math.min(1, v) * (cv.height - 6);
+  x.strokeStyle = "#f0a63c"; x.lineWidth = 1.5;
+  x.beginPath();
+  pts.forEach((p, i) => { const px = (p[0] / tMax) * (cv.width - 1); i ? x.lineTo(px, y(p[1])) : x.moveTo(px, y(p[1])); });
+  x.stroke();
+  x.strokeStyle = "rgba(248,81,73,.5)"; x.setLineDash([4, 4]);
+  x.beginPath(); x.moveTo(0, y(0.25)); x.lineTo(cv.width, y(0.25)); x.stroke();
+  x.setLineDash([]);
 }
 async function loadReturns() {
   const rows = await api("/api/returns");
