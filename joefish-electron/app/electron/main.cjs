@@ -1323,51 +1323,12 @@ app.whenReady().then(() => {
     };
 
     try {
-      const origin = request.securityOrigin || '';
-      const frameUrl = (request.frame && request.frame.url) || '';
-      if ((origin && !isTrustedAppUrl(origin)) || (frameUrl && !isTrustedAppUrl(frameUrl))) {
-        finish({});
-        return;
-      }
-
-      if (featureFlags.autoHookOnLaunch && autoHookArmed && savedAutoSource) {
-        const matched = await matchSavedSource(savedAutoSource).catch(() => null);
-        if (matched) {
-          const info = parseElectronSourceId(matched.id, matched.name || '');
-          mainLogger.event('display-media-auto-hook', {
-            kind: info.kind,
-            name: matched.name || '',
-            hwnd: info.hwnd || 0,
-          });
-          if (info.kind === 'window' && info.hwnd) await activateWindow(info.hwnd);
-          lastPickedSource = info;
-          saveLastSource(info);
-          autoHookArmed = false;
-          const autoResult = { video: matched };
-          if (request.audioRequested && process.platform === 'win32') autoResult.audio = 'loopback';
-          finish(autoResult);
-          return;
-        }
-        mainLogger.event('display-media-auto-hook-miss', { savedId: savedAutoSource.id || '' });
-      }
-
       const chosen = await openDesktopSourcePicker();
       if (!chosen) {
-        autoHookArmed = false;
         finish({});
         return;
       }
 
-      const chosenInfo = parseElectronSourceId(chosen.id, chosen.name || '');
-      mainLogger.event('display-media-selected', {
-        kind: chosenInfo.kind,
-        name: chosen.name || '',
-        hwnd: chosenInfo.hwnd || 0,
-      });
-      if (chosenInfo.kind === 'window' && chosenInfo.hwnd) await activateWindow(chosenInfo.hwnd);
-      lastPickedSource = chosenInfo;
-      saveLastSource(chosenInfo);
-      autoHookArmed = false;
       const result = { video: chosen };
       if (request.audioRequested && process.platform === 'win32') {
         result.audio = 'loopback';
