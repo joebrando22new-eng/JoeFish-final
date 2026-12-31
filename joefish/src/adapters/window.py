@@ -26,7 +26,13 @@ class WindowAdapter(Adapter):
             except Exception:
                 pass
         self.title = spec["window_title"]
-        self.rect = list(spec["rect"]) if spec.get("rect") else None
+        # capture block (preferred) or legacy rect
+        self._load_capture(spec)
+        legacy_rect = spec.get("rect")
+        if self._capture_rect is None and legacy_rect:
+            self.rect = list(legacy_rect)
+        else:
+            self.rect = None
         self.hwnd = spec.get("hwnd") or self._find(self.title)
         if not self.hwnd and sys.platform != "win32":
             raise RuntimeError(f"window not found: {self.title}")
@@ -196,6 +202,40 @@ class WindowAdapter(Adapter):
             return crop if crop.size else img
         return img
 
+    def _load_capture(self, spec):
+        cap = (spec or {}).get("capture") or {}
+        rect = cap.get("rect")
+        self._capture_rect = tuple(int(v) for v in rect) if rect else None
+        ref = cap.get("ref") or [768, 1024]
+        self._ref = tuple(int(v) for v in ref)
+        self._normalize = bool(cap.get("normalize", True))
+        self._gain = (1.0, 1.0)
+
+    @property
+    def aim_gain(self):
+        return self._gain
+
+    def _crop_capture(self, img):
+        cap_rect = getattr(self, "_capture_rect", None)
+        if img is None or cap_rect is None:
+            return img
+        x, y, w, h = cap_rect
+        ref = getattr(self, "_ref", (768, 1024))
+        expected = ref[0] / ref[1]
+        if expected > 0 and abs((w / h) / expected - 1.0) > 0.02:
+            raise RuntimeError(f"capture rect {cap_rect} aspect is off reference")
+        x = max(0, x); y = max(0, y)
+        out = img[y:y + h, x:x + w]
+        if out.size == 0:
+            raise RuntimeError(
+                f"capture rect {cap_rect} falls outside the "
+                f"{img.shape[1]}x{img.shape[0]} frame"
+            )
+        self._gain = (w / ref[0], h / ref[1]) if ref[0] and ref[1] else (1.0, 1.0)
+        if getattr(self, "_normalize", True):
+            out = cv2.resize(out, self._ref, interpolation=cv2.INTER_AREA)
+        return out
+
     def _grab(self):
         """PrintWindow first, desktop grab as fallback.
 
@@ -209,7 +249,7 @@ class WindowAdapter(Adapter):
         except Exception:
             frame = None
         if self._frame_ok(frame):
-            return frame
+            return self._crop_capture(frame)
 
         fallback = None
         try:
@@ -217,9 +257,10 @@ class WindowAdapter(Adapter):
         except Exception:
             fallback = None
         if self._frame_ok(fallback):
-            return fallback
+            return self._crop_capture(fallback)
 
-        return fallback if fallback is not None else frame
+        out = fallback if fallback is not None else frame
+        return self._crop_capture(out) if out is not None else out
 
     async def _pump(self, fps):
         while not self._stop:

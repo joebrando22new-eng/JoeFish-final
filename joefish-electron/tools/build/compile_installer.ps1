@@ -6,8 +6,8 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $nsisDir = Join-Path $root 'tools\bin\nsis'
 $makensis = Join-Path $nsisDir 'makensis.exe'
-$script = Join-Path $root 'installer\joefish-2.0.3.nsi'
-$outFile = Join-Path $root 'release\JoeFish-2.0.3-Setup-x64.exe'
+$script = Join-Path $root 'installer\joefish-2.0.7.nsi'
+$outFile = Join-Path $root 'release\JoeFish-2.0.7-Setup-x64.exe'
 
 function Get-Sha256Hex([string]$Path) {
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -68,3 +68,4 @@ if (-not (Test-Path -LiteralPath $outFile)) { throw "Installer was not produced:
 $hash = Get-Sha256Hex -Path $outFile
 $len = (Get-Item -LiteralPath $outFile).Length
 Write-Output ("installer compiled: {0} bytes, sha256 {1}" -f $len, $hash)
+
