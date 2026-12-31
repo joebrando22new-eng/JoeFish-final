@@ -1480,7 +1480,7 @@
 
   var HOLD_MS = 8000;
   var panel = null, holdTimer = 0;
-  var state = { buckets: [], tuning: {}, sigma: null, valid: null };
+  var state = { buckets: [], tuning: {}, sigma: null, valid: null, veto: null, enforced: false };
 
   function flag(key) {
     try { return root.localStorage.getItem(key) === '1'; } catch (e) { return false; }
@@ -1488,6 +1488,7 @@
   function setFlag(key, on) {
     try { on ? root.localStorage.setItem(key, '1') : root.localStorage.removeItem(key); } catch (e) {}
   }
+  function vetoFlag() { return flag('jf-veto-fields'); }
 
   function ensure() {
     if (panel && panel.isConnected) return panel;
@@ -1516,6 +1517,11 @@
       lines.push('');
     }
     lines.push('validation flag: ' + (flag('jf-validate-fields') ? 'on  (ctrl+shift+V)' : 'off (ctrl+shift+V)'));
+    if (state.veto != null) {
+      var pctV = (state.veto * 100).toFixed(0) + '%';
+      lines.push('field veto: ' + pctV + (state.enforced ? ' (enforced)' : ' (advisory)')
+        + '  ctrl+shift+E ' + (state.enforced ? 'off' : 'on'));
+    }
     lines.push('');
     if (state.buckets.length) {
       lines.push('top buckets (roi / n)');
@@ -1555,6 +1561,8 @@
       state.buckets = Array.isArray(r.fieldState.memory) ? r.fieldState.memory : [];
       state.tuning = r.fieldState.tuning || {};
       state.sigma = r.fieldState.sigma == null ? null : r.fieldState.sigma;
+      state.veto = typeof r.fieldState.vetoRate === 'number' ? r.fieldState.vetoRate : null;
+      state.enforced = !!r.fieldState.vetoEnforced;
     }
     if (r.fieldValid) state.valid = r.fieldValid;
     if (flag('jf-field-panel')) show(0);
@@ -1570,7 +1578,12 @@
     if (typeof orig !== 'function') return false;
     proto._enqueueDaemonStep = function (msg) {
       try {
-        if (msg && typeof msg === 'object') msg.validateFields = flag('jf-validate-fields');
+        if (msg && typeof msg === 'object' && !('validateFields' in msg)) {
+          msg.validateFields = flag('jf-validate-fields');
+        }
+        if (msg && typeof msg === 'object' && !('vetoFields' in msg)) {
+          msg.vetoFields = vetoFlag();
+        }
       } catch (e) {}
       var out = orig.apply(this, arguments);
       if (out && typeof out.then === 'function') {
@@ -1593,6 +1606,11 @@
     } else if (k === 'v') {
       var von = !flag('jf-validate-fields');
       setFlag('jf-validate-fields', von);
+      if (flag('jf-field-panel')) render();
+      e.preventDefault();
+    } else if (k === 'e') {
+      var eon = !flag('jf-veto-fields');
+      setFlag('jf-veto-fields', eon);
       if (flag('jf-field-panel')) render();
       e.preventDefault();
     }

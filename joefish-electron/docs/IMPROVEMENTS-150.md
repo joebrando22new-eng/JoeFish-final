@@ -138,5 +138,10 @@ asset (certificate, upstream sources, native source, hosting, git remote).
   are reachable; finally-block persist), `inert` A/B verdict (`fresh_pk`
   0/0/24 re-verified inert), `scripts/verify_all.sh` with pytest-asyncio hard
   gate, weekly scheduled `tuner-ab.yml`, `docs/LIVE-CHECK-auto-field.md`
+- [done] ISSUE-034: veto-rate window metric (bot tile + Learning-tab trace,
+  amber 10% / red 25%) and advisory-by-default daemon veto
+  (`vetoFields` live toggle, Ctrl+Shift+E; enforcement proven to null a shot
+  end-to-end, parity untouched at 365/365); normal step responses now carry
+  `fieldValid`/`fieldState`/`vetoed`
 - [done] Apply scripts kept at repo-root `scripts/apply_field_learning.sh`
   and `scripts/apply_field_ui_ab.sh` (idempotent, guarded)

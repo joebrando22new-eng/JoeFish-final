@@ -1,4 +1,5 @@
 """Daemon mirror: payload validation controls, memory keys, tuner bounds."""
+from collections import deque
 from pathlib import Path
 import random
 import sys
@@ -131,6 +132,61 @@ def test_losing_bucket_mult_below_veto():
         m.note(k, 1.0, 0.0)
     assert m.known(k)
     assert m.mult(k) < 0.85
+
+
+def test_field_state_carries_veto_rate():
+    d = SimpleNamespace(
+        fieldmem=FieldMemory(), tuner=None,
+        _veto_hist=deque([1, 0, 0, 0], maxlen=200), _veto_enforce=True,
+    )
+    fs = EngineDaemon._field_state(d)
+    assert fs["veto"] == 1
+    assert fs["vetoRate"] == 0.25
+    assert fs["vetoEnforced"] is True
+
+
+def test_daemon_veto_is_advisory_by_default():
+    d = EngineDaemon()
+    assert d._veto_enforce is False
+    assert len(d._veto_hist) == 0
+
+
+def test_veto_enforcement_nulls_shot(tmp_path):
+    # Advisory by default: a firing tick fires. With vetoFields on and a
+    # known-bad bucket, the same tick's shot is nulled and vetoed reports True.
+    from agent.detector_sim import SimDetector
+    from agent.tick import make_weapons
+    from engine.profiles import bet_for
+
+    def make():
+        d = EngineDaemon()
+        d.state_dir = str(tmp_path)
+        d.cmd_reset({})
+        return d
+
+    det = SimDetector(seed=3)
+    adv = make()
+    fire_msg = None
+    for tick in range(50):
+        tank, _o, _f, _k = det.sample(tick)
+        msg = {
+            "tick": tick, "chips": det.chips(), "bet": bet_for(det.chips()),
+            "seatCount": 6,
+            "tank": [{"fid": f.fid, "cls": f.cls, "odds": f.odds, "x": f.x, "y": f.y, "mu": f.mu}
+                     for f in tank],
+            "weapons": [{"name": w.name, "mult": w.mult, "cooldown": w.cooldown}
+                        for w in make_weapons()],
+        }
+        if adv.cmd_step(msg)["shot"] is not None:
+            fire_msg = msg
+            break
+    assert fire_msg is not None
+
+    enf = make()
+    enf.fieldmem.mult = lambda k: 0.5
+    r = enf.cmd_step(dict(fire_msg, vetoFields=True))
+    assert r["shot"] is None and r["vetoed"] is True
+    assert r["fieldState"]["vetoEnforced"] is True
 
 
 def test_stalled_attribution_ages_out():

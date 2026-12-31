@@ -31,6 +31,7 @@ from agent.tick import WEAPON_SPECS, boss_in_band, make_weapons, run as tick_run
 
 DAEMON_VERSION = "2.0.3"
 TUNE_MIN_SHOTS = 8   # below this a tune window is too thin to score
+VETO_FLOOR = 0.85    # mirrors the bot's FIELD_VETO
 
 
 class _SimCancelled(Exception):
@@ -333,6 +334,8 @@ class EngineDaemon:
         self._tune_shots = 0
         self._tune_profit = 0.0
         self._tune_chips = 0
+        self._veto_hist = deque(maxlen=200)
+        self._veto_enforce = False
 
     @property
     def log_path(self):
@@ -436,6 +439,9 @@ class EngineDaemon:
             "memory": self.fieldmem.summary(),
             "tuning": dict(self.tuner.current) if self.tuner else {},
             "sigma": round(self.tuner.sigma, 3) if self.tuner else None,
+            "veto": int(sum(self._veto_hist)),
+            "vetoRate": round(sum(self._veto_hist) / len(self._veto_hist), 3) if self._veto_hist else 0.0,
+            "vetoEnforced": bool(self._veto_enforce),
         }
 
     def cmd_reset(self, msg):
@@ -595,6 +601,14 @@ class EngineDaemon:
                 }
 
         tank = self._sync_tank(msg.get("tank") or [], msg.get("observedDmg"))
+        if "vetoFields" in msg:
+            # Live-flippable, so the panel can enable enforcement without a reset
+            # (and without breaking JS-mirror parity for users who never do).
+            self._veto_enforce = bool(msg.get("vetoFields"))
+        _vkey = self._state_key(tank, msg)
+        _vm = self.fieldmem.mult(_vkey)
+        vetoed = _vm < VETO_FLOOR
+        self._veto_hist.append(1 if vetoed else 0)
         weapons = self._parse_weapons(msg)
         self.weapons = weapons
         flashes = self._parse_flashes(msg.get("flashes"))
@@ -615,6 +629,9 @@ class EngineDaemon:
             events_out=emitted,
             seat_count=_int(msg.get("seatCount"), 6),
         )
+
+        if vetoed and self._veto_enforce and shot is not None:
+            shot = None
 
         if shot is not None:
             self._pending_attr = (
@@ -696,6 +713,9 @@ class EngineDaemon:
             "bossInBand": bib,
             "sessionHalted": stop_reason is not None,
             "sessionReason": stop_reason,
+            "fieldValid": fv,
+            "fieldState": self._field_state(),
+            "vetoed": vetoed,
         }
 
     def cmd_eval(self, msg):

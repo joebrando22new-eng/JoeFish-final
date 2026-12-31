@@ -1199,6 +1199,7 @@ app.whenReady().then(() => {
         cmd: 'step',
         ...p,
         validateFields: p.validateFields === true,
+        vetoFields: p.vetoFields === true,
         tank: validation.sanitizeTank(p.tank),
         observedDmg: validation.sanitizeObservedDmg(p.observedDmg),
         flashes: validation.sanitizeFlashes(p.flashes),
