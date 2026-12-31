@@ -47,6 +47,8 @@ DEFAULTS = {
     "burst_ms": 250,
     "freshness_ms": 1500,
     "allow_unprofiled": False,
+    "auto_field": False,
+    "self_tune": False,
 }
 
 ADAPTERS = ("browser", "window", "adb")
@@ -228,6 +230,9 @@ def validate_config(cfg: dict) -> list[str]:
         e.append(f"freshness_ms must be > 0: {cfg.get('freshness_ms')!r}")
     if not isinstance(cfg.get("allow_unprofiled"), bool):
         e.append(f"allow_unprofiled must be bool: {cfg.get('allow_unprofiled')!r}")
+    for bk in ("auto_field", "self_tune"):
+        if not isinstance(cfg.get(bk), bool):
+            e.append(f"{bk} must be bool: {cfg.get(bk)!r}")
 
     return e
 

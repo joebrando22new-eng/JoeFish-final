@@ -51,3 +51,33 @@
 - **Affected Files:** `joefish/src/controls.py`, `joefish/src/engine.py`, `joefish/src/ledger.py`, `joefish/src/duty.py`, `joefish/src/config_valid.py`, `joefish/config.yaml`
 - **Resolution:** `Controls.aim_and_shot()` makes every shot a bounded press with unconditional release (`finally`) and a hard hold ceiling; the anchor probe is duty/ledger-accounted via `Ledger.probe()`; wager taps serialize on the shot lock; `Duty` counts real presses via `note_press()`; `Ledger.reconcile()` fails closed when confirmed HUD spend exceeds accounted pending wagers. `shot_hold_s` (default 0.08 s) is validated in `(0, 0.5]` and documented in the README key table.
 
+## ISSUE-026 - Press-Failure Isolation & Overfire Latch
+- **Priority:** High
+- **Status:** Resolved
+- **Affected Files:** `joefish/src/engine.py`
+- **Resolution:** A failed press (main shot or anchor probe) is a refused shot with `fire_off()`, not a dead session; ledger reconcile against the per-read spend window latches `overfire_latched`, releases, and halts the session on unaccounted spend instead of warning and continuing.
+
+## ISSUE-027 - Spend-Window Reconcile & Calibration Shot Lock
+- **Priority:** High
+- **Status:** Resolved
+- **Affected Files:** `joefish/src/ledger.py`, `joefish/src/costcal.py`, `joefish/src/controls.py`
+- **Resolution:** Reconcile compares confirmed HUD delta against the per-read spend window (consumed each read); calibration holds the shot lock for the whole sweep via `aim_and_shot(_lock=...)`; `aim()` is owner-gated mid-shot.
+
+## ISSUE-028 - Table-Condition Gate (PLAY/THROTTLE/LEAVE)
+- **Priority:** High
+- **Status:** Resolved
+- **Affected Files:** `joefish/src/table_state.py`, `joefish/src/engine.py`
+- **Resolution:** `table_state.py` evaluates seat occupancy, fish density, boss pressure, own hit rate, z/RTP and jackpot ratio into PLAY/THROTTLE/LEAVE, wired into the bot loop with pending-skip (1 s in-flight window), a per-minute wager cap (20% of balance), and a freshness-safe throttle (halved shot frequency, never mid-confirmation wager changes). Depletion throttles sparse tables; only an empty table leaves.
+
+## ISSUE-030 - Field Geometry Preflight Validation (OCR Negative Controls)
+- **Priority:** Medium
+- **Status:** Resolved
+- **Affected Files:** `joefish/src/fieldvalid.py`, `joefish/src/engine.py`, `joefish/src/config_valid.py`, `joefish/config.yaml`, `joefish/README.md`
+- **Resolution:** With `auto_field: true` (default false) the loop OCR-confirms the profile geometry before adopting it: the balance rect must read AND shifted control crops must not read the same value. On refusal the bundled geometry snapshot is restored. The validator never raises; a reader exception is a refusal, not a crash.
+
+## ISSUE-031 - Field ROI Memory & Self-Tuning (+ Daemon Mirror)
+- **Priority:** Medium
+- **Status:** Resolved (tuning off by default; A/B verdict inconclusive)
+- **Affected Files:** `joefish/src/fieldmem.py`, `joefish/src/selflearn.py`, `joefish/src/ledger.py`, `joefish/src/engine.py`, `joefish-electron/engine-daemon/src/engine/{fieldmem,selflearn,fieldvalid}.py`, `joefish-electron/engine-daemon/src/daemon.py`, `joefish-electron/tools/verify/tuner_ab.py`
+- **Resolution:** Per-table-state ROI memory (`state_key` over seats/density/jackpot-or-bosses/regime, shrunk toward break-even; unknown buckets stay neutral at 1.0) attributed on confirmed reads. 1+1 self-tuning over `ev_floor`/`min_gap_ms`/`max_per_sec`/`hysteresis`/`still_px` (bot, `self_tune` default false) and daemon thresholds `theta`/`cold_ticks`/`rearm`/`fresh_pk`/`cost_cap_frac` (daemon, opt-in `selfTune` reset flag so JS-mirror parity is preserved by default); every candidate clamped to the validated range. `Ledger.z()` now uses the modelled (probe-free) shot count. Daemon mirror validates step payloads with structural checks plus odds/mu sensitivity and position-independence controls when the caller passes `validateFields`. Paired A/B on the deterministic sim (24 seeds x 1500 ticks): win/loss/tie 8/6/10, sign test p=0.79 - inconclusive, so tuning stays off.
+

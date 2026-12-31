@@ -209,7 +209,8 @@ class Ledger:
         return max(0.0, self.r_sq / n - m * m) ** 0.5
 
     def z(self):
-        se = self.sd() / math.sqrt(self.n) if self.n else 0.0
+        n = self._modelled_n()
+        se = self.sd() / math.sqrt(n) if n else 0.0
         return (self.rtp() - self.modeled) / se if se else 0.0
 
     def summary(self):

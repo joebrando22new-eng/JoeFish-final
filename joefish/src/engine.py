@@ -22,6 +22,8 @@ import costcal
 from detect import Detector
 from duty import Duty
 from exam import Exam
+from fieldmem import FieldMemory, state_key
+from fieldvalid import FieldValidator
 from fill import fill_fraction
 from habits import HabitBook
 from learn import Model, features
@@ -33,6 +35,7 @@ from policy import TargetPolicy
 from profiler import Profiler
 from profiles import load as load_profile
 from readverify import Verifier
+from selflearn import SelfTuner
 import registry
 from status_gate import check_status
 from game.golden_toad import GAME
@@ -40,6 +43,21 @@ from table_state import TableState
 from tremor import Tremor
 
 BASE_DIR = data_dir()
+
+GEOMETRY_KEYS = (
+    "rect", "cannon_anchor", "foreign_cannons", "hud_fields", "hud_foreign",
+    "jackpot_rect", "banner_rect", "value_radius",
+)
+
+
+def apply_geometry(prof, fallback):
+    """Overwrite geometry keys from a known-good source; leave the rest alone."""
+    import copy
+
+    for k in GEOMETRY_KEYS:
+        if k in fallback:
+            prof[k] = copy.deepcopy(fallback[k])
+    return prof
 
 
 class Engine:
@@ -95,6 +113,10 @@ class Engine:
         self._wager_window = []
         self._last_shot_wager = None
         self._fire_seq = 0
+        self.fieldmem = None
+        self.tuner = None
+        self._last_state_key = None
+        self._leave_logged = False
 
     def log(self, m):
         self.events.put(f"{time.strftime('%H:%M:%S')}  {m}")
@@ -359,6 +381,22 @@ class Engine:
                     pass
             self.frames.put(buf.tobytes())
 
+    async def _preflight_fields(self, adapter, prof, tries=3):
+        """OCR-confirm the geometry with negative controls before adopting it."""
+        frame = None
+        for _ in range(tries):
+            try:
+                frame = await adapter.screenshot()
+            except Exception as e:
+                self.log(f"field preflight capture error: {e}")
+                frame = None
+            if frame is not None and getattr(frame, "size", 0):
+                break
+            await asyncio.sleep(0.25)
+        if frame is None or not getattr(frame, "size", 0):
+            return False, "no frame for preflight"
+        return await asyncio.to_thread(FieldValidator().validate, frame, prof)
+
     async def _loop(self):
         prof = self.profile or self._load_selected_profile(self.slug)
         cfg_path = self.base_dir / "config.yaml"
@@ -382,6 +420,18 @@ class Engine:
 
         a = self.adapter = self._make_adapter(self.adapter_kind)
         await a.open(open_spec)
+
+        self.fieldmem = FieldMemory(self.base_dir / "fields" / f"{self.slug}.json")
+        self.tuner = SelfTuner(cfg, path=self.base_dir / "tuning" / f"{self.slug}.json")
+        if bool(cfg.get("auto_field", False)):
+            _bundled_geom = {k: prof[k] for k in GEOMETRY_KEYS if k in prof}
+            ok_f, f_reason = await self._preflight_fields(a, prof)
+            if ok_f:
+                self.log("field geometry confirmed by OCR negative control")
+            else:
+                self.log(f"field validation refused ({f_reason}); bundled geometry retained")
+                apply_geometry(prof, _bundled_geom)
+                W, H = prof["rect"][2], prof["rect"][3]
 
         values = {
             k: (float(v["value"]), int(v["shots_est"]), v.get("provenance", "exact"))
@@ -456,6 +506,7 @@ class Engine:
 
         started = time.monotonic()
         last_tick = last_brain = last_sample = last_copy = last_env = last_occ_log = 0.0
+        last_tune = 0.0
         last_occ_msg = ""
         last_hud_crop = None
         probe_sent = False
@@ -582,6 +633,10 @@ class Engine:
                     self.book.window(ledger.rtp())
                     self.book.save()
                     self.model.save()
+                    if self.fieldmem is not None:
+                        self.fieldmem.save()
+                    if self.tuner is not None:
+                        self.tuner.save()
 
                 if now - last_sample > 1.0:
                     last_sample = now
@@ -617,6 +672,17 @@ class Engine:
                             self.status["balance"] = r.value
                             budget.set_balance(r.value, cfg["goal"]["fraction"])
                             _resolved, _ = ledger.on_confirmed_read(r, prev_acc, model=self.model, now=now)
+                            if self.fieldmem is not None and self._last_state_key:
+                                _delta = (
+                                    max(0.0, float(r.value) - float(prev_acc))
+                                    if prev_acc is not None else 0.0
+                                )
+                                self.fieldmem.note(
+                                    self._last_state_key,
+                                    self._last_shot_wager or 0.0,
+                                    _delta if _resolved else 0.0,
+                                )
+                                self._last_state_key = None
                             self._last_shot_wager = None
                             if _resolved:
                                 self.table_state.note_shot(True)
@@ -666,6 +732,26 @@ class Engine:
                                 ledger.probe(budget.wager(), gun=budget.wager(), now=now)
                                 self._last_shot_wager = budget.wager()
 
+                if (
+                    self.tuner is not None
+                    and bool(cfg.get("self_tune", False))
+                    and not self.dry
+                    and ledger.n >= 20
+                    and now - last_tune >= 15.0
+                ):
+                    last_tune = now
+                    applied = self.tuner.observe(ledger.wager_weighted_rtp())
+                    if applied:
+                        cfg.update(applied)
+                        self.duty.floor = applied["ev_floor"]
+                        self.duty.gap = applied["min_gap_ms"]
+                        self.duty.cap = int(round(applied["max_per_sec"]))
+                        params["hysteresis"] = applied["hysteresis"]
+                        params["still_px"] = applied["still_px"]
+                        self.log("tuned " + " ".join(f"{k}={v:g}" for k, v in applied.items()))
+                    elif self.tuner.candidate is None:
+                        self.tuner.propose()
+
                 td = self.table_state.evaluate(
                     seats=self.observer.others() + 1,
                     others_flashes=len(getattr(self.observer, "last_blobs", ())) / 10.0,
@@ -681,10 +767,14 @@ class Engine:
                 self.status["table"] = td.action
                 self._stake_mult = td.stake_mult
                 if td.action == "LEAVE":
-                    self.log("table leave: " + ",".join(td.reasons))
+                    if not self._leave_logged:
+                        self.log("table leave: " + ",".join(td.reasons))
+                        self._leave_logged = True
                     await ctl.fire_off()
                     self.leave_requested = True
                     continue
+                self.leave_requested = False
+                self._leave_logged = False
 
                 gate_ok, gate_stage, gate_reason, gate_info = self.evaluate_fire_gates(
                     tracks, params, now, cfg, prof, budget, aim, ledger, start_bal
@@ -757,6 +847,12 @@ class Engine:
                         self._last_shot_wager = gun_val
                         self._wager_window.append((now, gun_val))
                         self.table_state.note_shot(False)
+                        self._last_state_key = state_key(
+                            seats=self.observer.others() + 1,
+                            density=len(tracks),
+                            jackpot_ratio=(self.status["jackpot"] or 0) / max(jp_baseline or 1, 1),
+                            regime=td.action,
+                        )
                         dist_px = math.hypot(
                             pick[2].center[0] - cannon[0],
                             pick[2].center[1] - cannon[1],
