@@ -114,3 +114,19 @@ asset (certificate, upstream sources, native source, hosting, git remote).
   on `chore/delete-dead-architecture`, merged to `main`)
 - [done] `Joe-Fi-h-2.0` archived on GitHub; JoeFish-final is the only
   active tree (rollback point: tag `pre-deletion-snapshot`)
+
+## Field learning (ISSUE-030/031)
+- [done] Bot: `fieldmem.py` per-table-state ROI memory, `selflearn.py` 1+1
+  tuner (clamped to validated ranges), `fieldvalid.py` OCR negative-control
+  geometry preflight; `auto_field`/`self_tune` default false, documented
+- [done] Daemon mirror: `engine/{fieldmem,selflearn,fieldvalid}.py`, payload
+  validation behind opt-in `validateFields`, tuning behind opt-in `selfTune`
+  reset flag; responses carry `fieldState`/`fieldValid`; parity preserved
+  (365/365, shadow 365/0), `DAEMON_VERSION` stays 2.0.3 (VERSION-pinned)
+- [done] Renderer: appended field-state overlay in `section3-bridge.js`
+  (Ctrl+Shift+F panel, Ctrl+Shift+V validation flag; no pinned hash moves)
+  and explicit `validateFields` boolean passthrough in `main.cjs`
+- [done] Paired tuner A/B harness (`tools/verify/tuner_ab.py`): 24 seeds x
+  1500 ticks verdict **inconclusive** (8/6/10, p=0.79) - tuning stays off
+- [done] Apply scripts kept at repo-root `scripts/apply_field_learning.sh`
+  and `scripts/apply_field_ui_ab.sh` (idempotent, guarded)
