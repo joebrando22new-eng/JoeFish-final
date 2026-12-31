@@ -299,10 +299,18 @@ def stop():
     return {"ok": True}
 
 
+@app.post("/api/panic")
+def panic():
+    # Hard Rule #6: release the mouse BEFORE stopping anything else.
+    eng.panic()
+    return {"ok": True}
+
+
 @app.get("/api/status")
 def status():
     out = dict(eng.status)
     out["running"] = eng.running()
+    out["firing"] = bool(eng._ctl.firing) if eng._ctl is not None else False
     out["paused"] = eng.paused
     logs = []
     while not eng.events.empty():

@@ -1,5 +1,8 @@
 # Live check: auto_field and field memory
 
+> Full-session procedure (phases, stop conditions, rollback ladder):
+> `docs/LIVE-SESSION-RUN-SHEET.md`. This sheet is the preflight subset.
+
 Run on a table with a real balance. `auto_field: false`, `self_tune: false`,
 `dry` off only after step 3.
 

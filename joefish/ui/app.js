@@ -18,6 +18,9 @@ $("#dry").onclick = () => api("/api/start", "POST", { dry: true, adapter: "brows
 $("#halt").onclick = () => api("/api/stop", "POST");
 $("#runAttempts").onclick = () => api("/api/attempts/start", "POST", { adapter: "browser", spec: SPEC, slug: SLUG });
 $("#stopAttempts").onclick = () => api("/api/attempts/stop", "POST");
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F8") { e.preventDefault(); api("/api/panic", "POST"); }
+});
 
 setInterval(async () => {
   const s = await api("/api/status");

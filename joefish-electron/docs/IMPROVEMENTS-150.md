@@ -138,6 +138,10 @@ asset (certificate, upstream sources, native source, hosting, git remote).
   are reachable; finally-block persist), `inert` A/B verdict (`fresh_pk`
   0/0/24 re-verified inert), `scripts/verify_all.sh` with pytest-asyncio hard
   gate, weekly scheduled `tuner-ab.yml`, `docs/LIVE-CHECK-auto-field.md`
+- [done] ISSUE-038: live session run sheet (`docs/LIVE-SESSION-RUN-SHEET.md`)
+  with hard stop conditions and corrected rollback ladder; panel F8 panic
+  wired (`POST /api/panic`, release-before-stop) + `firing` flag in
+  `/api/status` so teardown is checkable
 - [done] ISSUE-034: veto-rate window metric (bot tile + Learning-tab trace,
   amber 10% / red 25%) and advisory-by-default daemon veto
   (`vetoFields` live toggle, Ctrl+Shift+E; enforcement proven to null a shot
