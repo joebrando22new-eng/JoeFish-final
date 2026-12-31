@@ -48,7 +48,6 @@ Every leaf key in `config.yaml` and `src/config_valid.py` (`DEFAULTS`):
 | `goal.max_spend` | `500` | `float >= 0` | Total campaign spend ceiling across attempts. |
 | `goal.cooldown_s` | `45` | `float >= 0` | Wait interval in seconds between consecutive attempts. |
 | `goal.auto_switch` | `false` | `bool` | Whether the multi-attempt runner rotates profiles automatically. |
-| `coach.every_s` | `180` | `float > 0` | Interval in seconds between visual montage Coach reviews. |
 | `jackpot.chase_ratio` | `2.0` | `float > 0` | Progressive meter multiplier above baseline that enables jackpot boost. |
 | `jackpot.grand_ratio` | `0.8` | `float > 0` | Threshold ratio relative to Grand pot baseline for jackpot prioritization. |
 | `start_balance` | `20` | `float >= 0` | Fallback starting balance benchmark for session spend/gain accounting. |

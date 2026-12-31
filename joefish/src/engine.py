@@ -13,10 +13,8 @@ import yaml
 
 from adapters import make
 from aim import Aimer
-from brain import Brain
 from budget import Budget
 from ceiling import Ceiling
-from coach import Coach
 from config_valid import ensure_valid_config, with_defaults
 from contend import Contention
 from controls import Controls
@@ -393,7 +391,6 @@ class Engine:
         cannon = tuple(prof["cannon_anchor"])
         tremor = Tremor(cfg["tremor"]["sigma_px"], cfg["tremor"]["saccade_p"])
         ctl = self._ctl = Controls(a, cfg, tremor)
-        brain = Brain(cfg, notes=str(self.base_dir / "notes.jsonl"))
         budget = self._budget = Budget(cfg, cfg["start_balance"], prof)
         policy = TargetPolicy(cfg, budget)
         self.book = HabitBook(str(self.base_dir / "habits" / f"{self.slug}.json"))
@@ -444,7 +441,6 @@ class Engine:
             )
             if not ok_a:
                 ledger.refuse("exam", a_reason, time.monotonic())
-        coach = Coach(cfg, values, path=str(self.base_dir / "notes.jsonl"))
         params = {
             "allow": list(values),
             "priority": {},
@@ -469,31 +465,7 @@ class Engine:
             bal = self.status["balance"]
             state = {"balance": bal, "wager": budget.wager()}
 
-            d = {}
-            if brain.configured():
-                _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 78])
-                try:
-                    d = await asyncio.wait_for(
-                        brain.decide(
-                            base64.b64encode(buf).decode(),
-                            {**state, "level": budget.level, "elapsed_s": int(now - started)},
-                            {k: list(v[:2]) for k, v in values.items()},
-                        ),
-                        14,
-                    )
-                except Exception as e:
-                    self.log(f"brain: {e}")
-
-            if d.get("halt"):
-                await ctl.fire_off()
-                return
-            if d.get("allow"):
-                params["allow"] = [c for c in d["allow"] if c in values] or list(values)
-            if d.get("priority"):
-                params["priority"] = d["priority"]
-            if d.get("note"):
-                self.status["note"] = d["note"]
-
+            # Local policy only: no network call may sit between observation and fire.
             prev_level = budget.level
             # Stake multiplier applies only once armed: changing the wager before
             # exam delta-confirmation would break the verifier's expected delta.
@@ -614,14 +586,6 @@ class Engine:
                     samples = (
                         samples + [(now - started, cv2.resize(frame, (320, 180)))]
                     )[-8:]
-                    if coach.due(now):
-                        bal_now = self.status["balance"]
-                        bal_delta = (bal_now - start_bal) if bal_now is not None else 0.0
-                        params = await coach.review(
-                            samples,
-                            {"shots": ledger.n, "balance_delta": bal_delta, "rtp": ledger.rtp()},
-                            params,
-                        )
 
                 bal_box = (prof.get("hud_fields") or {}).get("balance")
                 if bal_box and self.exam.state != "Idle":

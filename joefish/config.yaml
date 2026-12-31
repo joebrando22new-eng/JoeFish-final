@@ -15,7 +15,6 @@ tremor: {sigma_px: 1.4, saccade_p: 0.05}
 budget: {max_level: 10, refill_shots: 30, floor_frac: 0.35, ceiling_frac: 1.0}
 goal: {target: 1000, fraction: 0.07, ratchet: 0.30, deposit: 20,
        max_attempts: 25, max_spend: 500, cooldown_s: 45, auto_switch: false}
-coach: {every_s: 180}
 jackpot: {chase_ratio: 2.0, grand_ratio: 0.8}
 start_balance: 20
 ev_floor: 0.8

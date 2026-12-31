@@ -35,9 +35,6 @@ DEFAULTS = {
         "cooldown_s": 45,
         "auto_switch": False,
     },
-    "coach": {
-        "every_s": 180,
-    },
     "jackpot": {
         "chase_ratio": 2.0,
         "grand_ratio": 0.8,
@@ -198,15 +195,6 @@ def validate_config(cfg: dict) -> list[str]:
             e.append(f"goal.cooldown_s must be >= 0: {goal['cooldown_s']!r}")
         if "auto_switch" in goal and not isinstance(goal["auto_switch"], bool):
             e.append(f"goal.auto_switch must be bool: {goal['auto_switch']!r}")
-
-    coach = cfg.get("coach")
-    if not isinstance(coach, dict):
-        e.append("coach must be a mapping")
-    else:
-        if "every_s" not in coach:
-            e.append("missing coach.every_s")
-        elif not _is_num(coach["every_s"]) or coach["every_s"] <= 0:
-            e.append(f"coach.every_s must be > 0: {coach['every_s']!r}")
 
     jp = cfg.get("jackpot")
     if not isinstance(jp, dict):
