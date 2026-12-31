@@ -54,7 +54,7 @@ DEFAULTS = {
     "self_tune": False,
 }
 
-ADAPTERS = ("browser", "window", "adb")
+ADAPTERS = ("browser", "window", "adb", "cdp")
 
 
 def _is_int(v) -> bool:
