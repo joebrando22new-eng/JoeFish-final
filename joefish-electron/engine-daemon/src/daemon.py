@@ -23,6 +23,9 @@ from engine.rules_engine import CLASSES, DMG_CUT, PRIORS, Fish, Flash, RulesEngi
 from engine.prune import _write_atomic
 from engine.profiles import load as load_profile
 from engine.verdict_gate import load as load_verdict
+from engine.fieldmem import FieldMemory, state_key
+from engine.selflearn import SelfTuner
+from engine.fieldvalid import FieldValidator
 from agent.detector_sim import SimDetector
 from agent.tick import WEAPON_SPECS, boss_in_band, make_weapons, run as tick_run
 
@@ -320,6 +323,15 @@ class EngineDaemon:
         self.weapons = []
         self.req_id = 0
         self._poll_cancel = None
+        self.fieldmem = FieldMemory(os.path.join(self.state_dir, "fields.json"))
+        self.tuner = None
+        self.field_validator = FieldValidator()
+        self._pending_attr = None
+        self._tune_tick = 0
+        self._tune_every = 40
+        self._tune_shots = 0
+        self._tune_profit = 0.0
+        self._tune_chips = 0
 
     @property
     def log_path(self):
@@ -347,6 +359,72 @@ class EngineDaemon:
             disabled_path=self.disabled_path,
         )
 
+    def _tuner_current(self):
+        e = self.engine
+        if e is None:
+            return {}
+        return {
+            "theta": e.theta,
+            "cold_ticks": e.cold_ticks,
+            "rearm": e.rearm,
+            "fresh_pk": e.fresh_pk,
+            "cost_cap_frac": e.cost_cap_frac,
+        }
+
+    def _apply_tuning(self, knobs):
+        e = self.engine
+        if e is None:
+            return
+        e.theta = knobs["theta"]
+        e.cold_ticks = knobs["cold_ticks"]
+        e.rearm = knobs["rearm"]
+        e.fresh_pk = knobs["fresh_pk"]
+        e.cost_cap_frac = knobs["cost_cap_frac"]
+
+    def _state_key(self, tank, msg):
+        bosses = sum(1 for f in tank if f.cls in ("toad", "dragon"))
+        armed = bool(self.engine and self.engine._armed)
+        return state_key(
+            seats=_int(msg.get("seatCount"), 6),
+            density=len(tank),
+            bosses=bosses,
+            regime="armed" if armed else "cold",
+        )
+
+    def _attribute(self, chips, tick):
+        pa = self._pending_attr
+        if not pa:
+            return
+        key, cost, before, t0 = pa
+        if tick <= t0:
+            return
+        self._pending_attr = None
+        delta = float(chips - before)
+        self.fieldmem.note(key, cost, max(0.0, delta + cost))
+        self._tune_shots += 1
+        self._tune_profit += delta
+
+    def _maybe_tune(self, chips, tick):
+        if self.tuner is None or self.engine is None:
+            return
+        if tick - self._tune_tick < self._tune_every:
+            return
+        self._tune_tick = tick
+        score = self._tune_profit / max(1, self._tune_shots)
+        self._tune_profit, self._tune_shots = 0.0, 0
+        applied = self.tuner.observe(score)
+        if applied:
+            self._apply_tuning(applied)
+        elif self.tuner.candidate is None:
+            self.tuner.propose()
+
+    def _field_state(self):
+        return {
+            "memory": self.fieldmem.summary(),
+            "tuning": dict(self.tuner.current) if self.tuner else {},
+            "sigma": round(self.tuner.sigma, 3) if self.tuner else None,
+        }
+
     def cmd_reset(self, msg):
         sd = msg.get("stateDir")
         if sd:
@@ -365,6 +443,23 @@ class EngineDaemon:
         self.sess = session_from_dict(msg.get("session") or msg.get("sess"), self.sess)
         self.fish = {}
         self.weapons = []
+        # Field tuning is opt-in (selfTune in the reset msg/params): left on by
+        # default it would mutate engine thresholds mid-stream and break the
+        # JS-mirror parity the daemon is verified against. Memory recording
+        # (_attribute) is always on; it never feeds back into decisions.
+        self.fieldmem = FieldMemory(os.path.join(self.state_dir, "fields.json"))
+        _params = msg.get("params") or {}
+        self.tuner = (
+            SelfTuner(
+                self._tuner_current(), path=os.path.join(self.state_dir, "tuning.json")
+            )
+            if (msg.get("selfTune") or _params.get("selfTune"))
+            else None
+        )
+        self._pending_attr = None
+        self._tune_tick = 0
+        self._tune_shots = 0
+        self._tune_profit = 0.0
         return {
             "ok": True,
             "version": DAEMON_VERSION,
@@ -462,6 +557,29 @@ class EngineDaemon:
         bet = int(bet_raw) if float(bet_raw).is_integer() else bet_raw
         sess = session_from_dict(msg.get("sess") or msg.get("session"), self.sess)
         self.sess = sess
+        self._attribute(chips, tick)
+        self._maybe_tune(chips, tick)
+        fv = None
+        if msg.get("validateFields", False):
+            fv = self.field_validator.check(msg)
+            if not fv["ok"]:
+                return {
+                    "ok": True,
+                    "tick": tick,
+                    "shot": None,
+                    "candidates": [],
+                    "standardByTarget": {},
+                    "armed": bool(self.engine._armed),
+                    "coldRun": int(self.engine._cold_run),
+                    "disabled": sorted(self.engine.disabled),
+                    "events": [],
+                    "posteriors": {},
+                    "bossInBand": False,
+                    "sessionHalted": False,
+                    "sessionReason": "field_invalid",
+                    "fieldValid": fv,
+                    "fieldState": self._field_state(),
+                }
 
         tank = self._sync_tank(msg.get("tank") or [], msg.get("observedDmg"))
         weapons = self._parse_weapons(msg)
@@ -484,6 +602,14 @@ class EngineDaemon:
             events_out=emitted,
             seat_count=_int(msg.get("seatCount"), 6),
         )
+
+        if shot is not None:
+            self._pending_attr = (
+                self._state_key(tank, msg),
+                max(1, int(shot.cost)),
+                chips,
+                tick,
+            )
 
         # Settle matured pattern outcomes to pattern-log-out.jsonl (same as agent.tick.run).
         self.engine.settle(tick, chips)
