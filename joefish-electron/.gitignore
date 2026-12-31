@@ -22,3 +22,6 @@ resources-bin/engine/
 !app/build/icon.png
 !app/dist/
 !app/dist/**
+
+!tools/build/
+!tools/build/**
