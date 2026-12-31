@@ -53,9 +53,11 @@ class FieldMemory:
         return r
 
     def roi(self, key):
+        # Net ROI shrunk to break-even (see bot fieldmem): (returned - wagered).
         r = self.buckets.get(key) or {}
-        return (float(r.get("returned", 0.0)) + PRIOR_ROI * PRIOR_WAGER) / (
-            float(r.get("wagered", 0.0)) + PRIOR_WAGER
+        w = float(r.get("wagered", 0.0))
+        return (float(r.get("returned", 0.0)) - w + PRIOR_ROI * PRIOR_WAGER) / (
+            w + PRIOR_WAGER
         )
 
     def known(self, key):

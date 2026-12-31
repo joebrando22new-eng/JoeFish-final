@@ -68,11 +68,15 @@ class FieldMemory:
         return r
 
     def roi(self, key):
-        """Shrunk ROI: the bucket value pulled toward break-even by the prior."""
+        """Shrunk net ROI: (returned - wagered) pulled toward break-even.
+
+        Net, not gross: with a gross ratio a losing bucket's mult can never
+        fall below 1.0, which would make any sub-1.0 veto threshold unreachable.
+        """
         r = self.buckets.get(key) or {}
         w = float(r.get("wagered", 0.0))
         ret = float(r.get("returned", 0.0))
-        return (ret + PRIOR_ROI * PRIOR_WAGER) / (w + PRIOR_WAGER)
+        return (ret - w + PRIOR_ROI * PRIOR_WAGER) / (w + PRIOR_WAGER)
 
     def known(self, key):
         r = self.buckets.get(key)

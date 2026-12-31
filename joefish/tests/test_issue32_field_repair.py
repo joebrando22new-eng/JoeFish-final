@@ -1,7 +1,8 @@
 """Issue 32: bundled-geometry fallback, rect repair, and thin tune windows."""
-import asyncio
 from pathlib import Path
 import sys
+
+import pytest
 
 import numpy as np
 
@@ -47,7 +48,8 @@ def _prof():
             "hud_fields": {"balance": [1, 1, 40, 12]}, "value_radius": 60}
 
 
-def test_repair_adopts_first_valid_proposal(monkeypatch):
+@pytest.mark.asyncio
+async def test_repair_adopts_first_valid_proposal(monkeypatch):
     frame = np.zeros((768, 1366, 3), dtype=np.uint8)
     eng = engine_mod.Engine(base_dir=str(ROOT))
     prof = _prof()
@@ -60,16 +62,17 @@ def test_repair_adopts_first_valid_proposal(monkeypatch):
     monkeypatch.setattr(engine_mod, "FieldValidator", lambda *a, **k: _V())
     monkeypatch.setattr(engine_mod, "propose_balance_rect",
                         lambda *a, **k: [(1, 1, 40, 12), (500, 600, 80, 20)])
-    assert asyncio.run(eng._repair_fields(_Adapter(frame), prof)) is True
+    assert await eng._repair_fields(_Adapter(frame), prof) is True
     assert prof["hud_fields"]["balance"] == [500, 600, 80, 20]
 
 
-def test_repair_returns_false_without_proposals(monkeypatch):
+@pytest.mark.asyncio
+async def test_repair_returns_false_without_proposals(monkeypatch):
     frame = np.zeros((768, 1366, 3), dtype=np.uint8)
     eng = engine_mod.Engine(base_dir=str(ROOT))
     prof = _prof()
     monkeypatch.setattr(engine_mod, "propose_balance_rect", lambda *a, **k: [])
-    assert asyncio.run(eng._repair_fields(_Adapter(frame), prof)) is False
+    assert await eng._repair_fields(_Adapter(frame), prof) is False
     assert prof["hud_fields"]["balance"] == [1, 1, 40, 12]
 
 

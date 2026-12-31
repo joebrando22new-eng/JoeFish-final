@@ -39,7 +39,7 @@ from selflearn import SelfTuner
 import registry
 from status_gate import check_status
 from game.golden_toad import GAME
-from table_state import TableState
+from table_state import TableDecision, TableState
 from tremor import Tremor
 
 BASE_DIR = data_dir()
@@ -79,6 +79,17 @@ def bundled_geometry():
 
 
 TUNE_MIN_WAGER = 5.0   # below this a tune window is too thin to score
+FIELD_VETO = 0.85      # known-bad bucket ROI multiplier below which PLAY is demoted
+
+
+def apply_field_veto(td, mult):
+    """Demote PLAY to THROTTLE when the field bucket for these conditions is
+    known-bad (mult < FIELD_VETO). Returns td unchanged otherwise."""
+    if td.action == "PLAY" and mult < FIELD_VETO:
+        return TableDecision(
+            "THROTTLE", 0.5, tuple(td.reasons) + (f"field roi {mult:.2f}",), td.score
+        )
+    return td
 
 
 class Engine:
@@ -805,6 +816,14 @@ class Engine:
                     elif _dw >= TUNE_MIN_WAGER and self.tuner.candidate is None:
                         self.tuner.propose()
 
+                _pre_key = state_key(
+                    seats=self.observer.others() + 1,
+                    density=len(tracks),
+                    jackpot_ratio=(self.status["jackpot"] or 0) / max(jp_baseline or 1, 1),
+                    regime="play",
+                )
+                _fm = self.fieldmem.mult(_pre_key) if self.fieldmem is not None else 1.0
+
                 td = self.table_state.evaluate(
                     seats=self.observer.others() + 1,
                     others_flashes=len(getattr(self.observer, "last_blobs", ())) / 10.0,
@@ -819,6 +838,15 @@ class Engine:
                 )
                 self.status["table"] = td.action
                 self._stake_mult = td.stake_mult
+                # A bucket with a known-bad record demotes PLAY to THROTTLE. The
+                # memory has to change behaviour or it is only a log. Attribute
+                # the shot under the pre-veto action so the bucket can rehabilitate.
+                _attrib_regime = td.action
+                _td2 = apply_field_veto(td, _fm)
+                if _td2 is not td:
+                    td = _td2
+                    self.status["table"] = td.action
+                    self.status["note"] = "field veto: known-bad conditions"
                 if td.action == "LEAVE":
                     if not self._leave_logged:
                         self.log("table leave: " + ",".join(td.reasons))
@@ -904,7 +932,7 @@ class Engine:
                             seats=self.observer.others() + 1,
                             density=len(tracks),
                             jackpot_ratio=(self.status["jackpot"] or 0) / max(jp_baseline or 1, 1),
-                            regime=td.action,
+                            regime=_attrib_regime,
                         )
                         dist_px = math.hypot(
                             pick[2].center[0] - cannon[0],
@@ -957,5 +985,7 @@ class Engine:
                 ledger.dump()
             self.model.save()
             self.book.save()
+            if self.fieldmem is not None:
+                self.fieldmem.save()
             await a.close()
             self.log("stopped")
