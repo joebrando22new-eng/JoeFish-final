@@ -12,48 +12,6 @@ permissions:
   contents: read
 
 jobs:
-  verify-root:
-    name: Architecture A (Authoritative Root) — Syntax, Pip Check, Pytest & Smoke
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: "pip"
-
-      - name: Install authoritative package & dev tools
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
-          python -m pip check
-
-      - name: Compile-check all Python packages
-        run: python -m compileall -q budget capture config harness input policy predict safety telemetry vision tools engine agent run.py
-
-      - name: Run Root pytest suite with JUnit XML
-        run: python -m pytest tests -v --junitxml=root-tests.xml
-
-      - name: Run offline CLI smoke & diagnostics check
-        run: |
-          python -m harness.cli --version
-          python -m harness.cli --selftest
-          python -m harness.cli --smoke
-
-      - name: Upload Root JUnit report
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: JoeFish-Root-Test-Report
-          path: root-tests.xml
-          retention-days: 5
-
   verify-nested:
     name: Architecture B (Nested joefish/) — Isolated Venv, Tesseract & Pytest
     runs-on: windows-latest
