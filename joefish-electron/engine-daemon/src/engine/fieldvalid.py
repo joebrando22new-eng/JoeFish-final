@@ -74,12 +74,14 @@ class FieldValidator:
             cls = it.get("cls")
             if cls not in CLASSES:
                 return {"ok": False, "reason": f"unknown class {cls!r}", "controls": 0}
-            lo, hi = CLASSES[cls][0]
+            (lo, hi), rtp = CLASSES[cls]
             mu = _num(it.get("mu"), PRIORS[cls][0])
             if not (0.0 < mu <= hi * 4.0):
                 return {"ok": False, "reason": f"mu out of range {mu!r} for {cls}", "controls": 0}
+            # payoutOdds track hp/rtp, not hp: bound them in odds space.
+            o_lo, o_hi = (lo / rtp) * ODDS_LO, (hi / rtp) * ODDS_HI
             odds = _num(it.get("odds"), 0.0)
-            if not (lo * ODDS_LO <= odds <= hi * ODDS_HI):
+            if not (o_lo <= odds <= o_hi):
                 return {"ok": False, "reason": f"odds out of range {odds!r} for {cls}", "controls": 0}
             for axis in ("x", "y"):
                 v = _int(it.get(axis), 0)

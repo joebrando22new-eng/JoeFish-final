@@ -23,7 +23,7 @@ from detect import Detector
 from duty import Duty
 from exam import Exam
 from fieldmem import FieldMemory, state_key
-from fieldvalid import FieldValidator
+from fieldvalid import FieldValidator, propose_balance_rect
 from fill import fill_fraction
 from habits import HabitBook
 from learn import Model, features
@@ -58,6 +58,27 @@ def apply_geometry(prof, fallback):
         if k in fallback:
             prof[k] = copy.deepcopy(fallback[k])
     return prof
+
+
+def bundled_geometry():
+    """Profile-shaped geometry built from the bundled golden-toad constants.
+
+    GAME uses its own key names (region/cannon/hud/...), so it cannot be merged
+    directly: this is the same mapping `_load_selected_profile` applies.
+    """
+    return {
+        "rect": list(GAME["region"]),
+        "cannon_anchor": list(GAME["cannon"]),
+        "foreign_cannons": list(GAME["foreign"]),
+        "hud_fields": dict(GAME["hud"]),
+        "hud_foreign": dict(GAME["hud_foreign"]),
+        "jackpot_rect": list(GAME["jackpot"]),
+        "banner_rect": list(GAME["banner"]),
+        "value_radius": GAME["value_radius"],
+    }
+
+
+TUNE_MIN_WAGER = 5.0   # below this a tune window is too thin to score
 
 
 class Engine:
@@ -384,6 +405,7 @@ class Engine:
     async def _preflight_fields(self, adapter, prof, tries=3):
         """OCR-confirm the geometry with negative controls before adopting it."""
         frame = None
+        deadline = time.monotonic() + 1.5
         for _ in range(tries):
             try:
                 frame = await adapter.screenshot()
@@ -392,10 +414,31 @@ class Engine:
                 frame = None
             if frame is not None and getattr(frame, "size", 0):
                 break
+            if time.monotonic() >= deadline:
+                break
             await asyncio.sleep(0.25)
         if frame is None or not getattr(frame, "size", 0):
             return False, "no frame for preflight"
         return await asyncio.to_thread(FieldValidator().validate, frame, prof)
+
+    async def _repair_fields(self, adapter, prof, tries=5):
+        """Adopt the first OCR-readable rect that passes the negative controls."""
+        try:
+            frame = await adapter.screenshot()
+        except Exception as e:
+            self.log(f"field repair capture error: {e}")
+            return False
+        if frame is None or not getattr(frame, "size", 0):
+            return False
+        cands = await asyncio.to_thread(propose_balance_rect, frame, None, tries)
+        for rect in cands:
+            trial = dict(prof)
+            trial["hud_fields"] = {**(prof.get("hud_fields") or {}), "balance": [int(v) for v in rect]}
+            ok, _reason = await asyncio.to_thread(FieldValidator().validate, frame, trial)
+            if ok:
+                prof["hud_fields"] = trial["hud_fields"]
+                return True
+        return False
 
     async def _loop(self):
         prof = self.profile or self._load_selected_profile(self.slug)
@@ -424,13 +467,14 @@ class Engine:
         self.fieldmem = FieldMemory(self.base_dir / "fields" / f"{self.slug}.json")
         self.tuner = SelfTuner(cfg, path=self.base_dir / "tuning" / f"{self.slug}.json")
         if bool(cfg.get("auto_field", False)):
-            _bundled_geom = {k: prof[k] for k in GEOMETRY_KEYS if k in prof}
             ok_f, f_reason = await self._preflight_fields(a, prof)
             if ok_f:
                 self.log("field geometry confirmed by OCR negative control")
+            elif await self._repair_fields(a, prof):
+                self.log(f"field rect replaced by OCR proposal ({f_reason})")
             else:
-                self.log(f"field validation refused ({f_reason}); bundled geometry retained")
-                apply_geometry(prof, _bundled_geom)
+                self.log(f"field validation refused ({f_reason}); bundled geometry restored")
+                apply_geometry(prof, bundled_geometry())
                 W, H = prof["rect"][2], prof["rect"][3]
 
         values = {
@@ -511,6 +555,7 @@ class Engine:
         last_hud_crop = None
         probe_sent = False
         samples, task, env_task = [], None, None
+        tune_wagered0, tune_returned0 = 0.0, 0.0
         start_bal = cfg["start_balance"]
         jp_baseline = None
 
@@ -740,7 +785,15 @@ class Engine:
                     and now - last_tune >= 15.0
                 ):
                     last_tune = now
-                    applied = self.tuner.observe(ledger.wager_weighted_rtp())
+                    # Score the window, not the session: cumulative RTP moves in
+                    # the third decimal between windows, so the 1+1 would compare
+                    # rounding noise. A thin window is skipped, never scored.
+                    _dw = ledger.wagered - tune_wagered0
+                    _dr = ledger.returned - tune_returned0
+                    applied = None
+                    if _dw >= TUNE_MIN_WAGER:
+                        tune_wagered0, tune_returned0 = ledger.wagered, ledger.returned
+                        applied = self.tuner.observe(100.0 * _dr / _dw)
                     if applied:
                         cfg.update(applied)
                         self.duty.floor = applied["ev_floor"]
@@ -749,7 +802,7 @@ class Engine:
                         params["hysteresis"] = applied["hysteresis"]
                         params["still_px"] = applied["still_px"]
                         self.log("tuned " + " ".join(f"{k}={v:g}" for k, v in applied.items()))
-                    elif self.tuner.candidate is None:
+                    elif _dw >= TUNE_MIN_WAGER and self.tuner.candidate is None:
                         self.tuner.propose()
 
                 td = self.table_state.evaluate(

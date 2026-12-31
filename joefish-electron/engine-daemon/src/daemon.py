@@ -30,6 +30,7 @@ from agent.detector_sim import SimDetector
 from agent.tick import WEAPON_SPECS, boss_in_band, make_weapons, run as tick_run
 
 DAEMON_VERSION = "2.0.3"
+TUNE_MIN_SHOTS = 8   # below this a tune window is too thin to score
 
 
 class _SimCancelled(Exception):
@@ -397,8 +398,16 @@ class EngineDaemon:
             return
         key, cost, before, t0 = pa
         if tick <= t0:
+            # A stalled tick is not a new attribution: keep the shot pending
+            # rather than dropping it, but age it out after 30 stalled calls.
+            # (Comparing tick values cannot age a true stall - tick repeats.)
+            self._pending_stall = getattr(self, "_pending_stall", 0) + 1
+            if self._pending_stall > 30:
+                self._pending_attr = None
+                self._pending_stall = 0
             return
         self._pending_attr = None
+        self._pending_stall = 0
         delta = float(chips - before)
         self.fieldmem.note(key, cost, max(0.0, delta + cost))
         self._tune_shots += 1
@@ -409,8 +418,12 @@ class EngineDaemon:
             return
         if tick - self._tune_tick < self._tune_every:
             return
+        # A zero-shot window scores a confident 0.0 and can revert a good
+        # candidate. Keep accumulating and re-check next tick instead.
+        if self._tune_shots < TUNE_MIN_SHOTS:
+            return
         self._tune_tick = tick
-        score = self._tune_profit / max(1, self._tune_shots)
+        score = self._tune_profit / self._tune_shots
         self._tune_profit, self._tune_shots = 0.0, 0
         applied = self.tuner.observe(score)
         if applied:
@@ -610,6 +623,7 @@ class EngineDaemon:
                 chips,
                 tick,
             )
+            self._pending_stall = 0
 
         # Settle matured pattern outcomes to pattern-log-out.jsonl (same as agent.tick.run).
         self.engine.settle(tick, chips)

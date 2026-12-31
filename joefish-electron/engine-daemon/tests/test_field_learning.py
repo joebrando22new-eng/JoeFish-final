@@ -2,11 +2,13 @@
 from pathlib import Path
 import random
 import sys
+from types import SimpleNamespace
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from daemon import TUNE_MIN_SHOTS, EngineDaemon
 from engine.fieldmem import FieldMemory, boss_bucket, state_key
 from engine.fieldvalid import FieldValidator
 from engine.selflearn import KNOBS, SelfTuner
@@ -45,12 +47,13 @@ def test_rejects_unknown_class_and_bad_odds():
     assert not FieldValidator().check(bad_odds)["ok"]
 
 
-def test_flat_payload_passes_controls():
-    # identical odds and mu for every fish still parses, but position-only
-    # shuffles cannot move the score: the payload is degenerate.
+def test_flat_payload_passes_all_controls():
+    # Identical odds and mu everywhere still parses, and all three controls
+    # hold: halving odds and doubling mu both move the score, position does not.
     flat = _msg(tank=[{"fid": i, "cls": "min", "odds": 2.0, "x": 10, "y": 10} for i in range(3)])
     r = FieldValidator().check(flat)
     assert r["ok"], r["reason"]
+    assert r["controls"] == 3
 
 
 def test_empty_tank_passes():
@@ -85,3 +88,44 @@ def test_tuner_bounds_hold():
         cand = t.propose()
         for k, (lo, hi, _i, _s) in KNOBS.items():
             assert lo <= cand[k] <= hi
+
+
+def test_thin_window_is_not_scored():
+    class _Eng:
+        theta = 0.15
+    d = SimpleNamespace(engine=_Eng(), tuner=object(), _tune_tick=0, _tune_every=10,
+                        _tune_shots=0, _tune_profit=0.0, _applied=[])
+    d._apply_tuning = lambda k: d._applied.append(k)
+    EngineDaemon._maybe_tune(d, 500, 40)
+    assert d._tune_tick == 0          # not scored, still accumulating
+
+
+def test_thick_window_is_scored():
+    class _Eng:
+        theta = 0.15
+    d = SimpleNamespace(engine=_Eng(), tuner=None, _tune_tick=0, _tune_every=10,
+                        _tune_shots=TUNE_MIN_SHOTS, _tune_profit=8.0, _applied=[])
+    d._apply_tuning = lambda k: d._applied.append(k)
+    d.tuner = SimpleNamespace(
+        observe=lambda s: None,
+        candidate=None,
+        propose=lambda: d._applied.append("proposed"),
+    )
+    EngineDaemon._maybe_tune(d, 40, 40)
+    assert d._tune_tick == 40 and d._tune_shots == 0
+
+
+def test_odds_bounds_use_odds_space():
+    v = FieldValidator()
+    # min: hp 1.1-2.6, rtp 0.78 -> odds window ~0.70..10.0
+    assert v.check(_msg(tank=[{"fid": 1, "cls": "min", "odds": 2.0, "x": 1, "y": 1}]))["ok"]
+    assert not v.check(_msg(tank=[{"fid": 1, "cls": "min", "odds": 0.2, "x": 1, "y": 1}]))["ok"]
+
+
+def test_stalled_attribution_ages_out():
+    d = SimpleNamespace(_pending_attr=("k", 1, 100, 10), _pending_stall=0)
+    for _ in range(30):
+        EngineDaemon._attribute(d, 500, 10)
+    assert d._pending_attr is not None
+    EngineDaemon._attribute(d, 500, 10)
+    assert d._pending_attr is None

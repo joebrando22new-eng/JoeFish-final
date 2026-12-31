@@ -50,7 +50,7 @@ class SelfTuner:
 
     def propose(self):
         """Mutate one knob. Returns the candidate (also stored)."""
-        k = self.rng.choice(list(KNOBS))
+        k = self.rng.choice(list(getattr(self, "knobs", KNOBS)))
         lo, hi, _i, step = KNOBS[k]
         delta = self.rng.gauss(0.0, step * self.sigma)
         cand = dict(self.current)

@@ -47,7 +47,7 @@ class SelfTuner:
         return int(round(v)) if is_int else v
 
     def propose(self):
-        k = self.rng.choice(list(KNOBS))
+        k = self.rng.choice(list(getattr(self, "knobs", KNOBS)))
         _lo, _hi, _i, step = KNOBS[k]
         delta = self.rng.gauss(0.0, step * self.sigma)
         cand = dict(self.current)
