@@ -38,6 +38,7 @@ from readverify import Verifier
 import registry
 from status_gate import check_status
 from game.golden_toad import GAME
+from table_state import TableState
 from tremor import Tremor
 
 BASE_DIR = data_dir()
@@ -89,6 +90,11 @@ class Engine:
         self.profile = None
         self._calibrating = False
         self._pub = 0.0
+        self.overfire_latched = False
+        self.table_state = TableState()
+        self.leave_requested = False
+        self._stake_mult = 1.0
+        self._wager_window = []
 
     def log(self, m):
         self.events.put(f"{time.strftime('%H:%M:%S')}  {m}")
@@ -489,7 +495,9 @@ class Engine:
                 self.status["note"] = d["note"]
 
             prev_level = budget.level
-            want = budget.resize(policy.choose_level(bal), bal)
+            want = budget.resize(
+                max(1, int(policy.choose_level(bal) * getattr(self, "_stake_mult", 1.0))), bal
+            )
             if want > prev_level and self.ceiling is not None:
                 gain = max(0.0, float(bal if bal is not None else start_bal) - float(start_bal))
                 ok_ceil, ceil_reason = self.ceiling.can_redeem(
@@ -641,13 +649,21 @@ class Engine:
                         if r.confirmed:
                             self.status["balance"] = r.value
                             budget.set_balance(r.value, cfg["goal"]["fraction"])
-                            ledger.on_confirmed_read(r, prev_acc, model=self.model, now=now)
+                            _resolved, _ = ledger.on_confirmed_read(r, prev_acc, model=self.model, now=now)
+                            if _resolved:
+                                self.table_state.note_shot(True)
                             if prev_acc is not None and not self.dry:
                                 ok_rec, rec_reason = ledger.reconcile(prev_acc, r.value, now)
                                 if not ok_rec:
-                                    self.log(rec_reason)
+                                    # Over-fire is a bankroll event, not a warning:
+                                    # release, refuse, latch, and stop the session.
+                                    self.overfire_latched = True
+                                    self.log(f"{rec_reason} -> halting session")
                                     await ctl.fire_off()
                                     ledger.refuse("overfire", rec_reason, now)
+                                    self.status["note"] = rec_reason
+                                    self.stop_evt.set()
+                                    break
                             policy.note(r.value)
                             if policy.halt(r.value):
                                 self.hit_target = True
@@ -663,14 +679,39 @@ class Engine:
                             and not self.dry
                         ):
                             probe_sent = True
-                            probe_ok = await ctl.aim_and_shot(
-                                cannon[0],
-                                cannon[1],
-                                hold_s=float(cfg.get("shot_hold_s", 0.08)),
-                            )
+                            try:
+                                probe_ok = await ctl.aim_and_shot(
+                                    cannon[0],
+                                    cannon[1],
+                                    hold_s=float(cfg.get("shot_hold_s", 0.08)),
+                                )
+                            except Exception as e:
+                                self.log(f"probe press error: {e}")
+                                probe_ok = False
+                                await ctl.fire_off()
                             if probe_ok:
                                 self.duty.note_press(now)
                                 ledger.probe(budget.wager(), gun=budget.wager(), now=now)
+
+                td = self.table_state.evaluate(
+                    seats=self.observer.others() + 1,
+                    others_flashes=len(getattr(self.observer, "last_blobs", ())) / 10.0,
+                    fish_count=len(tracks),
+                    boss_count=sum(1 for t in tracks if t.cls in ("toad", "dragon")),
+                    own_hit_rate=ledger.wager_weighted_rtp(),
+                    z=ledger.z(),
+                    rtp=ledger.rtp(),
+                    n=int(ledger.n),
+                    jackpot_ratio=(self.status["jackpot"] or 0) / max(jp_baseline or 1, 1),
+                    contested_frac=(len(noted) / max(1, len(tracks))) if tracks else 0.0,
+                )
+                self.status["table"] = td.action
+                self._stake_mult = td.stake_mult
+                if td.action == "LEAVE":
+                    self.log("table leave: " + ",".join(td.reasons))
+                    await ctl.fire_off()
+                    self.leave_requested = True
+                    continue
 
                 gate_ok, gate_stage, gate_reason, gate_info = self.evaluate_fire_gates(
                     tracks, params, now, cfg, prof, budget, aim, ledger, start_bal
@@ -686,17 +727,36 @@ class Engine:
                     await ctl.fire_off()
                 else:
                     lt_ms = gate_info["lt_ms"]
+                    pending_skip = pick[2].id in ledger.pending
+                    wager_cap_hit = False
+                    if pending_skip:
+                        ledger.refuse("pending", "unresolved fish", now)
+                    elif not self.dry:
+                        bal_now = self.status["balance"] if self.status["balance"] is not None else start_bal
+                        self._wager_window = [(t, w) for (t, w) in self._wager_window if now - t <= 60.0]
+                        recent_wager = sum(w for _, w in self._wager_window)
+                        if recent_wager + budget.wager() > 0.20 * max(float(bal_now), 0.0):
+                            wager_cap_hit = True
+                            ledger.refuse("wager_cap", "per-minute wager cap", now)
                     fired_ok = self.dry
-                    if not self.dry:
-                        fired_ok = await ctl.aim_and_shot(
-                            pick[0],
-                            pick[1],
-                            hold_s=float(cfg.get("shot_hold_s", 0.08)),
-                            still_px=params.get("still_px"),
-                        )
+                    if not self.dry and not pending_skip and not wager_cap_hit:
+                        try:
+                            fired_ok = await ctl.aim_and_shot(
+                                pick[0],
+                                pick[1],
+                                hold_s=float(cfg.get("shot_hold_s", 0.08)),
+                                still_px=params.get("still_px"),
+                            )
+                        except Exception as e:
+                            # A failed press is a refused shot, not a dead session.
+                            self.log(f"press error: {e}")
+                            fired_ok = False
+                            await ctl.fire_off()
                     if fired_ok:
                         self.duty.note_press(now)
                         gun_val = budget.wager()
+                        self._wager_window.append((now, gun_val))
+                        self.table_state.note_shot(False)
                         dist_px = math.hypot(
                             pick[2].center[0] - cannon[0],
                             pick[2].center[1] - cannon[1],
@@ -720,7 +780,7 @@ class Engine:
                             payout=aim.value_of(pick[2]),
                             now=now,
                         )
-                    else:
+                    elif not pending_skip and not wager_cap_hit:
                         ledger.refuse("input", "press failed", now)
                 if pick and aim.should_abandon(now):
                     aim.current = None
@@ -731,6 +791,7 @@ class Engine:
                     elapsed=int(el),
                     spm=int(ledger.n / el * 60),
                     dry=self.dry,
+                    overfire=self.overfire_latched,
                     accuracy={c: round(ledger.accuracy(c), 2) for c in values},
                     rtp=round(ledger.rtp(), 4),
                     z=round(ledger.z(), 2),

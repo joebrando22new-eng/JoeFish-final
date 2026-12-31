@@ -24,9 +24,10 @@ class Controls:
         self.shots_pressed = 0
         self.press_failures = 0
 
-    async def aim(self, x, y, still_px=None):
+    async def aim(self, x, y, still_px=None, _owner=False):
         # Never move the cursor while a shot is mid-press: some cabinets re-fire on move.
-        if self._in_shot:
+        # The shot's own aim passes _owner=True; every other caller is blocked.
+        if self._in_shot and not _owner:
             return
         thresh = self.cfg["still_px"] if still_px is None else still_px
         if abs(x - self.last[0]) < thresh and abs(y - self.last[1]) < thresh:
@@ -35,38 +36,45 @@ class Controls:
         self.last = (x, y)
         await self.a.move(x + ox, y + oy, held=self.firing)
 
-    async def aim_and_shot(self, x, y, hold_s=0.08, still_px=None):
+    async def aim_and_shot(self, x, y, hold_s=0.08, still_px=None, *, _lock=True):
         """Atomically aim, press, hold for exactly `hold_s`, release. Returns True on press.
 
         This is the ONLY way the bot should fire. It cannot leave the button down:
         release is unconditional in `finally`, and `fire_off()` from any task
         aborts a held press via `_halt`.
+
+        `_lock=False` is for callers that already hold `_shot_lock` (calibration);
+        `asyncio.Lock` is not reentrant, so they must not re-acquire it.
         """
-        async with self._shot_lock:
-            ok = False
-            try:
-                self._in_shot = False
-                await self.aim(x, y, still_px)
-                self._in_shot = True
-                self._halt = False
-                await self.a.press(*self.last)
-                self.firing = True
-                ok = True
-                self.shots_pressed += 1
-                end = time.monotonic() + max(0.0, min(float(hold_s), MAX_HOLD_S))
-                while time.monotonic() < end and not self._halt:
-                    await asyncio.sleep(min(0.01, max(0.0, end - time.monotonic())))
-            except Exception:
-                self.press_failures += 1
-                raise
-            finally:
-                if self.firing:
-                    try:
-                        await self.a.release(*self.last)
-                    finally:
-                        self.firing = False
-                self._in_shot = False
-            return ok
+        if _lock:
+            async with self._shot_lock:
+                return await self._aim_and_shot_locked(x, y, hold_s, still_px)
+        return await self._aim_and_shot_locked(x, y, hold_s, still_px)
+
+    async def _aim_and_shot_locked(self, x, y, hold_s=0.08, still_px=None):
+        ok = False
+        try:
+            self._in_shot = True
+            await self.aim(x, y, still_px, _owner=True)
+            self._halt = False
+            await self.a.press(*self.last)
+            self.firing = True
+            ok = True
+            self.shots_pressed += 1
+            end = time.monotonic() + max(0.0, min(float(hold_s), MAX_HOLD_S))
+            while time.monotonic() < end and not self._halt:
+                await asyncio.sleep(min(0.01, max(0.0, end - time.monotonic())))
+        except Exception:
+            self.press_failures += 1
+            raise
+        finally:
+            if self.firing:
+                try:
+                    await self.a.release(*self.last)
+                finally:
+                    self.firing = False
+            self._in_shot = False
+        return ok
 
     async def fire_on(self):
         """Legacy hold-to-fire. Kept only for costcal/probe callers; prefer aim_and_shot."""

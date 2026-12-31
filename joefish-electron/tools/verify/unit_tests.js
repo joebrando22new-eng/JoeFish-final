@@ -265,10 +265,19 @@ const silentLogger = { warn() {}, error() {} };
     const v1 = fg.check({ targetId: 42, weapon: 'LASER' }, 1000);
     assert.strictEqual(v1.ok, true);
     fg.record(v1);
-    assert.strictEqual(fg.check({ targetId: 42, weapon: 'LASER' }, 1050).ok, false);
-    assert.strictEqual(fg.check({ targetId: 43, weapon: 'LASER' }, 1050).ok, false);
-    assert.strictEqual(fg.check({ targetId: 43, weapon: 'DRILL' }, 1050).ok, true);
-    assert.strictEqual(fg.check({ targetId: 42, weapon: 'LASER' }, 1120).ok, true);
+    // Same (weapon,target) pair inside the LASER cooldown (6000ms): refused.
+    assert.strictEqual(fg.check({ targetId: 42, weapon: 'LASER' }, 2000).ok, false);
+    // Different target, same weapon: pair-keyed, not globally blocked.
+    assert.strictEqual(fg.check({ targetId: 43, weapon: 'LASER' }, 2000).ok, true);
+    // Unattributed shots fall back to the weapon-level cooldown.
+    assert.strictEqual(fg.check({ targetId: null, weapon: 'LASER' }, 2000).ok, false);
+    assert.strictEqual(fg.check({ targetId: 42, weapon: 'LASER' }, 7000).ok, true);
+    const fg2 = new v.FireGuard(120);
+    const s1 = fg2.check({ targetId: 9, weapon: 'STANDARD' }, 8000);
+    assert.strictEqual(s1.ok, true);
+    fg2.record(s1);
+    assert.strictEqual(fg2.check({ targetId: 9, weapon: 'STANDARD' }, 8119).ok, false);
+    assert.strictEqual(fg2.check({ targetId: 9, weapon: 'STANDARD' }, 8120).ok, true);
     console.log('OK validation lib');
   }
 
@@ -430,6 +439,34 @@ const silentLogger = { warn() {}, error() {} };
     const evts = b.computeEvents(b.tankItemsFor([dragon]), b.tick, 0, false);
     assert.ok(evts.some((e) => e.name.startsWith('converge')), 'seatCount=3 converge threshold 2');
     console.log('OK seat-count converge threshold');
+  }
+
+  // ---- Refire window (mirror of daemon RulesEngine.refire_ticks)
+  {
+    const M = loadBridgeModule();
+    const b = new M.Section3Bridge();
+    const t1 = { id: 9101, name: 'Lucky Carp', payoutOdds: 1.85, hitPoints: 100, x: 100, y: 100 };
+    const p = b.posteriorFor(t1);
+    p.mu = 0.1;
+    p.sigma = 0.05;
+    // 4 filler fish keep the tank at DEPLETION_FISH so depletion doesn't hold fire.
+    const fillers = [9102, 9103, 9104, 9105].map((id) => ({
+      id,
+      name: 'Filler',
+      payoutOdds: 1.85,
+      hitPoints: 100,
+      x: id % 500,
+      y: 200,
+    }));
+    const r1 = b.stepCore({ targets: [t1, ...fillers], chipsDollars: 200, betDollars: 1, commit: true });
+    assert.ok(r1.shot && r1.shot.id === 9101, 'first step fires at the tuned fish');
+    b.tick = 1;
+    const r2 = b.stepCore({ targets: [t1, ...fillers], chipsDollars: 200, betDollars: 1, commit: true });
+    assert.ok(!r2.shot || r2.shot.id !== 9101, 'same fish held inside refire window');
+    b.tick = b.refireTicks;
+    const r3 = b.stepCore({ targets: [t1, ...fillers], chipsDollars: 200, betDollars: 1, commit: true });
+    assert.ok(r3.shot && r3.shot.id === 9101, 'fires again after refire window');
+    console.log('OK refire window (mirror)');
   }
 
   // ---- Fuzz the bridge public API (seeded, deterministic)

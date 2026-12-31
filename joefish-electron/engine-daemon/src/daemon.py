@@ -337,6 +337,7 @@ class EngineDaemon:
             rearm=float(_num(p.get("rearm"), 1.6)),
             sigma_d=float(_num(p.get("sigmaD", p.get("sigma_d")), 0.18)),
             commit_horizon=_int(p.get("commitHorizon", p.get("commit_horizon")), 6),
+            refire_ticks=_int(p.get("refireTicks", p.get("refire_ticks")), None),
             shadow_discount=float(_num(p.get("shadowDiscount", p.get("shadow_discount")), 0.55)),
             cost_cap_frac=float(_num(p.get("costCapFrac", p.get("cost_cap_frac")), 0.05)),
             converge_bonus=float(_num(p.get("convergeBonus", p.get("converge_bonus")), 0.25)),

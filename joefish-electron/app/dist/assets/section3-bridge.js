@@ -223,6 +223,8 @@
       this.convergePenalty = 0.30;
       this.freshPk = 0.35;
       this.seatCount = 6;
+      this.refireTicks = 6;
+      this._lastShotTick = new Map();
       this.stopLossFrac = 0.60;
 
       this.tick = 0;
@@ -286,13 +288,15 @@
     }
 
     configure(opts = {}) {
-      const numKeys = ["theta", "coldTicks", "rearm", "sigmaD", "commitHorizon", "shadowDiscount", "costCapFrac", "convergeBonus", "convergePenalty", "freshPk", "stopLossFrac", "seatCount"];
+      const numKeys = ["theta", "coldTicks", "rearm", "sigmaD", "commitHorizon", "shadowDiscount", "costCapFrac", "convergeBonus", "convergePenalty", "freshPk", "stopLossFrac", "seatCount", "refireTicks"];
       for (const k of numKeys) {
         if (opts[k] !== undefined && opts[k] !== null && Number.isFinite(Number(opts[k]))) {
           this[k] = Number(opts[k]);
         }
       }
       this.seatCount = Math.min(12, Math.max(2, Math.round(this.seatCount) || 6));
+      if (opts.commitHorizon !== undefined && opts.refireTicks === undefined) this.refireTicks = this.commitHorizon;
+      this.refireTicks = Math.max(0, Math.round(this.refireTicks) || 0);
       if (opts.startChips !== undefined && opts.startChips !== null) {
         const v = Number(opts.startChips);
         if (Number.isFinite(v) && v > 0) {
@@ -758,8 +762,14 @@
         if (e.name.startsWith("overkill:")) exclude.add(parseInt(e.name.split(":")[1], 10));
       }
       let cand = tankItems.filter((it) => !exclude.has(it.fid));
-      if (cand.length === 0) cand = tankItems.slice();
+      if (this.refireTicks > 0) {
+        cand = cand.filter((it) => tick - (this._lastShotTick.get(it.fid) ?? -1e9) >= this.refireTicks);
+      }
       if (cand.length === 0) {
+        const live = new Set(tankItems.map((it) => it.fid));
+        for (const fid of Array.from(this._lastShotTick.keys())) {
+          if (!live.has(fid)) this._lastShotTick.delete(fid);
+        }
         return Object.assign({}, baseRet, {
           shot: null,
           topCandidate: null,
@@ -767,7 +777,7 @@
           events,
           bossInBand,
           sessionHalted: false,
-          holdReason: "no_targets",
+          holdReason: tankItems.length ? "refire_window" : "no_targets",
           armed: this.armed,
           coldRun: this.coldRun,
         });
@@ -854,6 +864,13 @@
       }
 
       const hold = !this.armed || top.ratio <= this.theta;
+      if (!hold) {
+        this._lastShotTick.set(top.target_id, tick);
+        const live = new Set(tankItems.map((it) => it.fid));
+        for (const fid of Array.from(this._lastShotTick.keys())) {
+          if (!live.has(fid) && tick - this._lastShotTick.get(fid) > 120) this._lastShotTick.delete(fid);
+        }
+      }
       return Object.assign({}, baseRet, {
         shot: hold ? null : top,
         topCandidate: top,
@@ -1303,6 +1320,7 @@
     resetEngine(opts = {}) {
       this._initPromise = null;
       this.posteriors.clear();
+      this._lastShotTick.clear();
       this.idToFid.clear();
       this.nextFid = 1;
       this.weaponReady = {};

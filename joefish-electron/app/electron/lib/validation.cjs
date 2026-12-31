@@ -93,35 +93,51 @@ class RateLimiter {
   }
 }
 
+/** Per-weapon re-fire intervals (ms), mirroring S3 cooldown ticks at the 500 ms renderer tick. */
+const WEAPON_COOLDOWN_MS = {
+  STANDARD: 120,
+  LASER: 6000,
+  CHAIN_LIGHTNING: 10000,
+  FREEZE_BOMB: 12000,
+  DRILL: 6000,
+};
+
 /**
- * Per-target + per-weapon re-fire guard for the fire IPC path.
+ * Per-(weapon,target) re-fire guard for the fire IPC path.
  * A bare global interval lets duplicate shots at the same fish through
- * within one tick; this keys the cooldown on (targetId, weapon) instead.
+ * within one tick, and a global per-weapon cap refuses legitimate fast
+ * cadence on other targets. Attributed shots are keyed on the pair with
+ * the weapon's own cooldown; unattributed shots fall back to the weapon key.
  */
 class FireGuard {
   constructor(minIntervalMs = 120) {
     this._min = minIntervalMs;
-    this._byTarget = new Map();
+    this._byPair = new Map();
     this._byWeapon = new Map();
+  }
+  _interval(weapon) {
+    return WEAPON_COOLDOWN_MS[weapon] ?? this._min;
   }
   check({ targetId, weapon } = {}, now = Date.now()) {
     const tid = targetId ?? null;
     const wpn = weapon || 'default';
+    const iv = this._interval(wpn);
     if (tid != null) {
-      const prev = this._byTarget.get(tid) || 0;
-      if (now - prev < this._min) return { ok: false, error: 'TARGET_REFIRE_COOLDOWN' };
+      const prev = this._byPair.get(wpn + '|' + tid);
+      if (prev !== undefined && now - prev < iv) return { ok: false, error: 'TARGET_REFIRE_COOLDOWN' };
+    } else {
+      const prevW = this._byWeapon.get(wpn);
+      if (prevW !== undefined && now - prevW < iv) return { ok: false, error: 'WEAPON_COOLDOWN' };
     }
-    const prevW = this._byWeapon.get(wpn) || 0;
-    if (now - prevW < this._min) return { ok: false, error: 'WEAPON_COOLDOWN' };
     return { ok: true, now, tid, wpn };
   }
   record(verdict) {
     if (!verdict || !verdict.ok) return;
-    if (verdict.tid != null) this._byTarget.set(verdict.tid, verdict.now);
+    if (verdict.tid != null) this._byPair.set(verdict.wpn + '|' + verdict.tid, verdict.now);
     this._byWeapon.set(verdict.wpn, verdict.now);
-    if (this._byTarget.size > 512) {
+    if (this._byPair.size > 512) {
       const cut = verdict.now - 60000;
-      for (const [k, v] of this._byTarget) if (v < cut) this._byTarget.delete(k);
+      for (const [k, v] of this._byPair) if (v < cut) this._byPair.delete(k);
       for (const [k, v] of this._byWeapon) if (v < cut) this._byWeapon.delete(k);
     }
   }
@@ -137,4 +153,5 @@ module.exports = {
   resolveReportPath,
   RateLimiter,
   FireGuard,
+  WEAPON_COOLDOWN_MS,
 };

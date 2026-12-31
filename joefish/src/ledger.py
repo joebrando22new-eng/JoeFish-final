@@ -14,6 +14,7 @@ class Ledger:
         self.shots_log = []
         self.unaccounted_spend = 0.0
         self.overfire_events = 0
+        self._since_read = []          # wagers fired since the last confirmed read
 
     def refuse(self, stage, reason, now=None):
         msg = str(reason or "").strip()
@@ -70,6 +71,7 @@ class Ledger:
             "return_amount": 0.0,
         }
         self.shots_log.append(row)
+        self._since_read.append(float(wager))
         return row
 
     def probe(self, wager, gun=0.0, now=None):
@@ -95,21 +97,35 @@ class Ledger:
             "return_amount": 0.0,
         }
         self.shots_log.append(row)
+        self._since_read.append(float(wager))
         rec = self.by_class.setdefault("probe", {"shots": 0, "kills": 0})
         rec["shots"] += 1
         return row
 
     def pending_wager(self):
+        """Cumulative wager of all unresolved shots (open positions)."""
         return sum(float(p.get("wager", 0.0)) for p in self.pending.values())
 
+    def unreconciled_wager(self):
+        """Wagers fired since the last confirmed balance read (the spend window)."""
+        return sum(self._since_read)
+
     def reconcile(self, balance_before, balance_after, now=None):
-        """Fail closed if HUD spend exceeds accounted pending wagers (over-fire)."""
+        """Fail closed if HUD spend exceeds the wagers fired since the last read.
+
+        Uses the per-window list, not the cumulative `pending` map: a pending
+        entry only leaves when its fish resolves, so one long-lived fish would
+        inflate `expected` indefinitely and mask a real over-fire. The window is
+        consumed on every reconcile, hit or miss.
+        """
         delta = float(balance_before) - float(balance_after)
-        expected = float(self.pending_wager())
+        expected = float(self.unreconciled_wager())
+        window = len(self._since_read)
+        self._since_read.clear()
         if expected > 0 and delta > expected * 1.5 + 1e-6:
             self.unaccounted_spend += delta - expected
             self.overfire_events += 1
-            return False, f"OVERFIRE delta={delta:.2f} expected={expected:.2f}"
+            return False, f"OVERFIRE delta={delta:.2f} expected={expected:.2f} shots={window}"
         return True, "ok"
 
     def on_confirmed_read(self, read, prev_accepted, model=None, now=None):
@@ -174,17 +190,23 @@ class Ledger:
         r = self.by_class.get(c)
         return (r["kills"] + 2) / (r["shots"] + 4) if r else 0.5
 
+    def _modelled_n(self):
+        # Probe shots are real spend but not bets on the model: exclude from z/RTP.
+        return max(0, int(self.n) - int(self.by_class.get("probe", {}).get("shots", 0)))
+
     def rtp(self):
-        return self.r_sum / self.n if self.n else 0.0
+        n = self._modelled_n()
+        return self.r_sum / n if n else 0.0
 
     def wager_weighted_rtp(self):
         return self.returned / self.wagered if self.wagered > 0 else 0.0
 
     def sd(self):
-        if self.n < 2:
+        n = self._modelled_n()
+        if n < 2:
             return 0.0
-        m = self.r_sum / self.n
-        return max(0.0, self.r_sq / self.n - m * m) ** 0.5
+        m = self.r_sum / n
+        return max(0.0, self.r_sq / n - m * m) ** 0.5
 
     def z(self):
         se = self.sd() / math.sqrt(self.n) if self.n else 0.0
@@ -206,6 +228,7 @@ class Ledger:
             "refusals": len(self.refusals),
             "unaccounted_spend": round(self.unaccounted_spend, 2),
             "overfire_events": int(self.overfire_events),
+            "unreconciled_wager": round(self.unreconciled_wager(), 2),
             "provenance": "measured",
         }
 

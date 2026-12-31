@@ -110,6 +110,7 @@ class RulesEngine:
         rearm=1.6,
         sigma_d=0.18,
         commit_horizon=6,
+        refire_ticks=None,
         shadow_discount=0.55,
         cost_cap_frac=0.05,
         converge_bonus=0.25,
@@ -121,6 +122,10 @@ class RulesEngine:
         self.theta, self.cold_ticks, self.rearm = theta, cold_ticks, rearm
         self.sigma_d, self.commit_horizon = sigma_d, commit_horizon
         self.shadow_discount, self.cost_cap_frac = shadow_discount, cost_cap_frac
+        # Never re-issue the same fish inside its commit horizon: a shot is a
+        # commitment, not a per-tick poll. Defaults to the horizon it commits to.
+        self.refire_ticks = int(commit_horizon if refire_ticks is None else refire_ticks)
+        self._last_shot_tick = {}
         self.converge_bonus = converge_bonus
         self.converge_penalty = converge_penalty
         self.fresh_pk = fresh_pk
@@ -295,7 +300,21 @@ class RulesEngine:
             self._ratios.append(0.0)
             return None
         exclude = {int(e.name.split(":")[1]) for e in ev if e.name.startswith("overkill:")}
-        cand = [f for f in tank if f.fid not in exclude] or list(tank)
+        # Drop fish we already committed a shot to inside the refire window.
+        fresh = [
+            f
+            for f in tank
+            if f.fid not in exclude
+            and tick - self._last_shot_tick.get(f.fid, -10**9) >= self.refire_ticks
+        ]
+        if not fresh:
+            # Everything is already being shot at. Hold fire rather than double-tap.
+            live = {f.fid for f in tank}
+            for fid in list(self._last_shot_tick):
+                if fid not in live:
+                    del self._last_shot_tick[fid]
+            return None
+        cand = fresh
         if not cand:
             return None
         best, scored = 0.0, []
@@ -361,4 +380,9 @@ class RulesEngine:
         if not self._armed or top.ratio <= self.theta:
             return None
         # Never inflate top.bet: bet is the base bet used for payout.
+        self._last_shot_tick[top.target_id] = tick
+        live = {f.fid for f in tank}
+        for fid in list(self._last_shot_tick):
+            if fid not in live and tick - self._last_shot_tick[fid] > 120:
+                del self._last_shot_tick[fid]
         return top

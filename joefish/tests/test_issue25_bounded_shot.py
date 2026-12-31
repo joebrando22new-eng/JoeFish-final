@@ -89,10 +89,12 @@ def test_probe_is_counted_but_never_pending():
 def test_reconcile_flags_overfire():
     led = Ledger("sig", 0.95, {}, 0, path="/tmp/returns.jsonl")
     led.pending[7] = {"cls": "x", "box": (0, 0, 1, 1), "wager": 5.0, "x": None, "value": 0}
+    led._since_read.append(5.0)          # <-- the spend window
     ok, reason = led.reconcile(100.0, 70.0, now=1.0)
     assert not ok and "OVERFIRE" in reason
     assert led.overfire_events == 1
     assert led.unaccounted_spend > 0
+    led._since_read.append(4.0)
     ok2, _ = led.reconcile(70.0, 66.0, now=2.0)
     assert ok2
 

@@ -1190,7 +1190,9 @@ app.whenReady().then(() => {
   });
   handleApp('engine:reset', async (_event, payload = {}) => engineClient.send({ cmd: 'reset', ...payload }, 15000));
   handleApp('engine:step', async (_event, payload = {}) => {
-    if (!engineStepLimiter.tryAcquire()) return { ok: false, error: 'ENGINE_STEP_RATE_LIMITED' };
+    // Pace instead of rejecting: dropping a step would desync the renderer's
+    // tick counter from the daemon's. Wait for the next window, in order.
+    while (!engineStepLimiter.tryAcquire()) await new Promise((r) => setTimeout(r, 50));
     const p = payload && typeof payload === 'object' ? payload : {};
     return engineClient.send(
       {

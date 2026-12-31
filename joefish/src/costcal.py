@@ -39,7 +39,9 @@ async def measure(
 ):
     """Measure per-level shot cost from verified balance deltas.
 
-    Returns dict mapping int level -> measured cost per shot.
+    Returns dict mapping int level -> measured cost per shot. The whole
+    sweep holds the shot lock: calibration taps the wager keys and fires,
+    so nothing else may fire or re-stake mid-measurement.
     """
     costs = {}
     last_accepted = None
@@ -51,6 +53,21 @@ async def measure(
         if confirmed is not None:
             last_accepted = confirmed
 
+    lock = getattr(ctl, "_shot_lock", None)
+    if lock is None:
+        return await _measure_locked(
+            adapter, ctl, reader, cannon, samples, levels, box, cur_anchor, ladder, last_accepted
+        )
+    async with lock:
+        return await _measure_locked(
+            adapter, ctl, reader, cannon, samples, levels, box, cur_anchor, ladder, last_accepted
+        )
+
+
+async def _measure_locked(
+    adapter, ctl, reader, cannon, samples, levels, box, cur_anchor, ladder, last_accepted
+):
+    costs = {}
     for level in levels:
         for _ in range(level - 1):
             await ctl.tap("+")
@@ -75,10 +92,14 @@ async def measure(
                     )
             else:
                 before = await _read_balance(adapter, reader)
-            await ctl.aim(*cannon)
-            await ctl.fire_on()
-            await asyncio.sleep(0.16)
-            await ctl.fire_off()
+            shot = getattr(ctl, "aim_and_shot", None)
+            if shot is not None:
+                await shot(cannon[0], cannon[1], hold_s=0.16, _lock=False)
+            else:  # test doubles without the bounded path
+                await ctl.aim(*cannon)
+                await ctl.fire_on()
+                await asyncio.sleep(0.16)
+                await ctl.fire_off()
             await asyncio.sleep(0.30)
             after = await _read_balance(
                 adapter,
