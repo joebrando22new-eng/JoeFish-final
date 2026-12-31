@@ -96,3 +96,21 @@ asset (certificate, upstream sources, native source, hosting, git remote).
 ## Docs & maintainability
 - [done] README, CONTRIBUTING runbook, CHANGELOG, API reference, ADRs,
   this status file
+
+## Post-audit hardening & deletions (ISSUE-025..029)
+- [done] Bounded shot everywhere: `aim_and_shot` is the only firing path in
+  the Python bot; Electron fire IPC dedupes per (weapon,target), releases
+  after every shot, and commits weapon cooldowns to the daemon
+- [done] Overfire latch: ledger reconcile against the per-read spend window
+  halts the session on unaccounted spend; press failures refuse one shot
+  instead of killing the loop; calibration holds the shot lock
+- [done] Daemon per-fish refire memory (`refire_ticks`, mirrored in JS;
+  parity 365/365, shadow 365/0)
+- [done] `table_state.py` PLAY/THROTTLE/LEAVE gate wired into the bot loop
+  (pending-skip + per-minute wager cap + freshness-safe throttle)
+- [done] Dead architecture deleted: root Architecture A stack, its CI jobs
+  and release workflow, LLM brain/coach decision path, cross-seat habit
+  copying, hold-to-fire surface, `duty.fired` alias (separate gated commits
+  on `chore/delete-dead-architecture`, merged to `main`)
+- [done] `Joe-Fi-h-2.0` archived on GitHub; JoeFish-final is the only
+  active tree (rollback point: tag `pre-deletion-snapshot`)
