@@ -1,5 +1,3 @@
-'use strict';
-
 const {
   app,
   BrowserWindow,
@@ -11,26 +9,10 @@ const {
   ipcMain,
   globalShortcut,
   screen,
-  crashReporter,
-  Tray,
-  nativeImage,
-  systemPreferences,
 } = require('electron');
+const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
-const crypto = require('crypto');
-const { spawn } = require('child_process');
-const { pathToFileURL } = require('url');
-
-const { EngineClient } = require('./lib/engine-client.cjs');
-const { BridgeClient } = require('./lib/bridge-client.cjs');
-const { scanRoiWithWindowsOcr } = require('./lib/ocr.cjs');
-const { createVoiceController } = require('./lib/voice.cjs');
-const { createHotkeyManager, exportProfile, importProfile } = require('./lib/hotkeys.cjs');
-const { createLogger } = require('./lib/logger.cjs');
-const validation = require('./lib/validation.cjs');
-const diagnosticsLib = require('./lib/diagnostics.cjs');
 
 // Register a privileged custom scheme so the bundled Vite app runs in a
 // secure context (enabling camera access, screen/window capture, Web Audio,
@@ -48,54 +30,15 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-// Keep Chromium diagnostic logging out of the install dir (no debug.log) and
-// log main-process failures instead of dying silently on stray rejections.
-app.commandLine.appendSwitch('disable-logging');
-app.commandLine.appendSwitch('log-level', '3');
-if (process.env.JOEFISH_DISABLE_GPU === '1') app.commandLine.appendSwitch('disable-gpu');
-let mainLogger = createLogger({ dir: null });
-process.on('unhandledRejection', (err) =>
-  mainLogger.error('unhandledRejection', { message: String((err && err.message) || err) })
-);
-process.on('uncaughtException', (err) =>
-  mainLogger.error('uncaughtException', { message: String((err && err.message) || err) })
-);
-
-const APP_SCHEME = 'app';
-const APP_HOST = 'joefish';
-const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
+const APP_ORIGIN = 'app://joefish';
 const DIST_DIR = path.join(__dirname, '..', 'dist');
-const DIST_ROOT = path.resolve(DIST_DIR);
 const PICKER_TITLE = 'Select Live Window or Screen — JoeFi$h';
-// Locked-down CSP for the bundled app://joefish document. Only the local Vite
-// bundle, local/data/blob media, Google Fonts, and the user-configured Gemini
-// call are allowed; no remote scripts, frames, objects, or eval.
-const APP_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "font-src 'self' data:",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob: mediastream:",
-  "connect-src 'self' data: blob: https://generativelanguage.googleapis.com",
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "frame-src 'none'",
-].join('; ');
 
 let mainWindow = null;
 let savedNormalBounds = null;
 let isMiniHudActive = false;
 let isQuitting = false;
 let totalNativeShotsDispatched = 0;
-let featureFlags = { ...diagnosticsLib.DEFAULT_FLAGS };
-let tray = null;
-let heartbeatTimer = null;
-let bridgeKeepaliveTimer = null;
-let lastFireAt = 0;
-const fireGuard = new validation.FireGuard(120);
-const engineStepLimiter = new validation.RateLimiter(10, 1000);
 
 let lastPickedSource = {
   id: '',
@@ -104,58 +47,6 @@ let lastPickedSource = {
   hwnd: 0,
   screenIndex: 0,
 };
-let savedAutoSource = null;
-let autoHookArmed = true;
-
-function loadLastSource() {
-  try {
-    const s = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'last-source.json'), 'utf8'));
-    if (s && typeof s.id === 'string' && s.id) return s;
-  } catch {}
-  return null;
-}
-
-function saveLastSource(src) {
-  try {
-    if (!src || !src.id) return;
-    const rec = {
-      id: src.id,
-      name: src.name || '',
-      kind: src.kind || 'window',
-      hwnd: Number(src.hwnd) || 0,
-      screenIndex: Number(src.screenIndex) || 0,
-      savedAt: Date.now(),
-    };
-    fs.mkdirSync(app.getPath('userData'), { recursive: true });
-    fs.writeFileSync(path.join(app.getPath('userData'), 'last-source.json'), JSON.stringify(rec));
-    savedAutoSource = rec;
-  } catch {}
-}
-
-async function tryAutoHookClick() {
-  if (!mainWindow || mainWindow.isDestroyed() || !savedAutoSource) return false;
-  try {
-    const label = await mainWindow.webContents.executeJavaScript(`(() => {
-      const btns = [...document.querySelectorAll('button')];
-      const b =
-        btns.find((x) => (x.textContent || '').trim() === '[1] Hook' && !x.disabled) ||
-        btns.find((x) => /Pick Live Window/.test(x.textContent || '') && !x.disabled) ||
-        btns.find((x) => {
-          const t = x.textContent || '';
-          return t.includes('Hook') && !t.includes('Simulated') && !x.disabled;
-        });
-      if (!b) return null;
-      b.scrollIntoView();
-      b.click();
-      return (b.textContent || '').trim().slice(0, 60);
-    })()`);
-    if (label) {
-      mainLogger.event('auto-hook-click', { label });
-      return true;
-    }
-  } catch {}
-  return false;
-}
 
 // Enforce single instance on Windows so desktop shortcut re-focuses existing window
 const gotTheLock = app.requestSingleInstanceLock();
@@ -171,72 +62,15 @@ if (!gotTheLock) {
 }
 
 // ---------------------------------------------------------------------------
-// Trust boundary helpers
+// Persistent Native Win32 Hardware Input Bridge Daemon
 // ---------------------------------------------------------------------------
-function isTrustedAppUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== 'string') return false;
-  try {
-    const u = new URL(rawUrl);
-    return u.protocol === `${APP_SCHEME}:` && u.host === APP_HOST;
-  } catch {
-    return false;
-  }
-}
+let bridgeProc = null;
+let bridgeStdoutBuf = '';
+const bridgeQueue = [];
 
-function isTrustedAppSender(event) {
-  try {
-    if (!event || !event.senderFrame || !event.sender) return false;
-    if (event.senderFrame !== event.sender.mainFrame) return false;
-    return isTrustedAppUrl(event.senderFrame.url);
-  } catch {
-    return false;
-  }
-}
-
-/** Register an ipcMain.handle channel that only answers the bundled app://joefish main frame. */
-function handleApp(channel, handler) {
-  ipcMain.handle(channel, (event, ...args) => {
-    if (!isTrustedAppSender(event)) {
-      return { ok: false, error: 'UNTRUSTED_SENDER' };
-    }
-    return handler(event, ...args);
-  });
-}
-
-function clampNum(v, dflt, min, max) {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt;
-}
-
-function validMode(m, dflt) {
-  return typeof m === 'string' && /^[A-Z][A-Z_]{2,31}$/.test(m) ? m : dflt;
-}
-
-/** Clamp/validate renderer shot payloads before they reach the native bridge. */
-function sanitizeShotPayload(payload, defaults) {
-  const p = payload && typeof payload === 'object' ? payload : {};
-  p.normX = clampNum(p.normX, defaults.normX, 0, 1);
-  p.normY = clampNum(p.normY, defaults.normY, 0, 1);
-  p.turretNormX = clampNum(p.turretNormX, 0.5, 0, 1);
-  p.turretNormY = clampNum(p.turretNormY, 0.9, 0, 1);
-  p.dwellMs = clampNum(p.dwellMs, defaults.dwellMs, 0, 500);
-  p.jitterPx = clampNum(p.jitterPx, defaults.jitterPx, 0, 50);
-  p.marginLeft = clampNum(p.marginLeft, 0.058, 0, 0.9);
-  p.marginTop = clampNum(p.marginTop, 0.12, 0, 0.9);
-  p.marginRight = clampNum(p.marginRight, 0.18, 0, 0.9);
-  p.marginBottom = clampNum(p.marginBottom, 0.24, 0, 0.9);
-  p.mode = validMode(p.mode, defaults.mode);
-  p.customTitle = typeof p.customTitle === 'string' ? p.customTitle.slice(0, 256) : '';
-  return p;
-}
-
-// ---------------------------------------------------------------------------
-// Native process clients (Win32 bridge + Section 3 engine daemon)
-// ---------------------------------------------------------------------------
 function resolveBridgeExecutable() {
   const candidates = [
     path.join(process.resourcesPath || '', 'bin', 'joefish-win32-bridge.exe'),
-    path.join(__dirname, '..', '..', 'resources-bin', 'joefish-win32-bridge.exe'),
     path.join(__dirname, '..', 'build', 'bin', 'joefish-win32-bridge.exe'),
   ];
   for (const p of candidates) {
@@ -249,298 +83,251 @@ function isBridgeSupported() {
   return process.platform === 'win32' || process.env.JOEFISH_FORCE_WINE_BRIDGE === '1';
 }
 
-function resolveEngineExecutable() {
-  const candidates = [
-    path.join(process.resourcesPath || '', 'bin', 'engine', 'joefish-engine.exe'),
-    path.join(__dirname, '..', '..', 'resources-bin', 'engine', 'joefish-engine.exe'),
-    path.join(__dirname, '..', 'build', 'bin', 'engine', 'joefish-engine.exe'),
-  ];
-  for (const p of candidates) {
-    if (p && fs.existsSync(p)) return p;
+function flushBridgeQueue(errMsg) {
+  while (bridgeQueue.length > 0) {
+    const item = bridgeQueue.shift();
+    clearTimeout(item.timer);
+    item.resolve({ ok: false, error: errMsg || 'Win32 bridge terminated' });
   }
+}
+
+function ensureBridgeRunning() {
+  if (bridgeProc && !bridgeProc.killed) return true;
+  if (!isBridgeSupported()) return false;
+
+  const exePath = resolveBridgeExecutable();
+  if (!exePath) {
+    console.warn('[Win32Bridge] Helper executable not found');
+    return false;
+  }
+
+  try {
+    if (process.platform === 'win32') {
+      bridgeProc = spawn(exePath, [], {
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } else {
+      bridgeProc = spawn('/usr/lib/wine/wine64', [exePath], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    }
+  } catch (err) {
+    console.error('[Win32Bridge] Failed to spawn helper:', err);
+    bridgeProc = null;
+    return false;
+  }
+
+  bridgeStdoutBuf = '';
+  bridgeProc.stdout.on('data', (chunk) => {
+    bridgeStdoutBuf += chunk.toString('utf8');
+    let nlIdx;
+    while ((nlIdx = bridgeStdoutBuf.indexOf('\n')) !== -1) {
+      const line = bridgeStdoutBuf.slice(0, nlIdx).trim();
+      bridgeStdoutBuf = bridgeStdoutBuf.slice(nlIdx + 1);
+      if (!line) continue;
+      if (!line.startsWith('{')) continue;
+      const pending = bridgeQueue.shift();
+      if (pending) {
+        clearTimeout(pending.timer);
+        try {
+          pending.resolve(JSON.parse(line));
+        } catch {
+          pending.resolve({ ok: false, error: 'Malformed JSON from Win32 bridge' });
+        }
+      }
+    }
+  });
+
+  bridgeProc.stderr.on('data', () => {
+    // Discard Wine/Windows stderr chatter to keep stdio clean
+  });
+
+  bridgeProc.on('exit', () => {
+    bridgeProc = null;
+    flushBridgeQueue('Win32 bridge exited unexpectedly');
+  });
+
+  bridgeProc.on('error', (err) => {
+    console.error('[Win32Bridge] Process error:', err);
+    bridgeProc = null;
+    flushBridgeQueue(err.message);
+  });
+
+  return true;
+}
+
+function sendBridgeCommand(payload, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    if (!ensureBridgeRunning() || !bridgeProc || !bridgeProc.stdin) {
+      resolve({
+        ok: false,
+        error: isBridgeSupported()
+          ? 'Native Win32 bridge executable unavailable'
+          : 'Native Win32 input injection runs on Windows 10/11',
+      });
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      const idx = bridgeQueue.findIndex((q) => q.timer === timer);
+      if (idx !== -1) bridgeQueue.splice(idx, 1);
+      resolve({ ok: false, error: 'Win32 bridge command timed out' });
+    }, timeoutMs);
+
+    bridgeQueue.push({ resolve, timer });
+    try {
+      bridgeProc.stdin.write(JSON.stringify(payload) + '\n');
+    } catch (err) {
+      clearTimeout(timer);
+      const idx = bridgeQueue.findIndex((q) => q.timer === timer);
+      if (idx !== -1) bridgeQueue.splice(idx, 1);
+      resolve({ ok: false, error: err instanceof Error ? err.message : 'Write failed' });
+    }
+  });
+}
+
+function stopBridgeGracefully() {
+  if (!bridgeProc) return;
+  try {
+    bridgeProc.stdin.write('{"cmd":"release"}\n');
+    bridgeProc.stdin.end();
+  } catch {
+    // ignore
+  }
+  const proc = bridgeProc;
+  bridgeProc = null;
+  setTimeout(() => {
+    try {
+      if (!proc.killed) proc.kill();
+    } catch {
+      // ignore
+    }
+  }, 150);
+}
+
+// ---------------------------------------------------------------------------
+// Global OS-Wide Hotkey Registration (Safe F-keys & Modifier Combos Only)
+// ---------------------------------------------------------------------------
+function toElectronAccelerator(code) {
+  if (!code || typeof code !== 'string') return null;
+  if (/^F([1-9]|1[0-2])$/.test(code)) return code;
+  if (code.includes('+')) return code;
   return null;
 }
 
-function engineStateDir() {
-  return path.join(app.getPath('userData'), 'engine');
+function toQuickKeyAccelerators(code) {
+  if (!code || typeof code !== 'string') return [];
+  if (/^Digit([0-9])$/.test(code)) return [code.slice(5)];
+  if (/^Numpad([0-9])$/.test(code)) return [`num${code.slice(6)}`];
+  if (code === 'Equal' || code === 'NumpadAdd') return ['=', 'Plus'];
+  if (code === 'Minus' || code === 'NumpadSubtract') return ['-'];
+  if (code === 'BracketLeft') return ['['];
+  if (code === 'BracketRight') return [']'];
+  if (code === 'Escape') return ['Escape'];
+  if (/^Key([A-Z])$/.test(code)) return [code.slice(3)];
+  if (code === 'Space') return ['Space'];
+  return [];
 }
 
-function sha256FileSync(p) {
-  try {
-    return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-  } catch {
-    return null;
-  }
-}
+function registerGlobalBotHotkeys(hotkeys = {}, options = {}) {
+  globalShortcut.unregisterAll();
+  const registered = {};
 
-function countFilesInDir(dir) {
-  try {
-    let n = 0;
-    const walk = (d) => {
-      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-        if (e.isDirectory()) walk(path.join(d, e.name));
-        else n += 1;
-      }
-    };
-    walk(dir);
-    return n;
-  } catch {
-    return null;
-  }
-}
-
-function loadWindowState() {
-  try {
-    const s = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'window-state.json'), 'utf8'));
-    if (s && Number.isFinite(s.width) && s.width >= 1024 && Number.isFinite(s.height) && s.height >= 680) return s;
-  } catch {}
-  return null;
-}
-
-function saveWindowState() {
-  try {
-    if (!mainWindow || mainWindow.isDestroyed() || isMiniHudActive) return;
-    fs.mkdirSync(app.getPath('userData'), { recursive: true });
-    fs.writeFileSync(path.join(app.getPath('userData'), 'window-state.json'), JSON.stringify(mainWindow.getBounds()));
-  } catch {}
-}
-
-function writeHeartbeat() {
-  try {
-    const dir = app.getPath('userData');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'status.json'),
-      JSON.stringify({
-        pid: process.pid,
-        ts: Date.now(),
-        version: app.getVersion(),
-        engineRunning: engineClient.isRunning(),
-        bridgeRunning: bridgeClient.isRunning(),
-      })
-    );
-  } catch {}
-}
-
-function mediaAccessStatus(media) {
-  try {
-    if (systemPreferences && typeof systemPreferences.getMediaAccessStatus === 'function') {
-      return systemPreferences.getMediaAccessStatus(media);
-    }
-  } catch {}
-  return 'unknown';
-}
-
-function collectDiagnostics() {
-  const engineExe = resolveEngineExecutable();
-  const bridgeExe = resolveBridgeExecutable();
-  let permissions = {};
-  try {
-    permissions = {
-      camera: mediaAccessStatus('camera'),
-      microphone: mediaAccessStatus('microphone'),
-      screen: mediaAccessStatus('screen'),
-    };
-  } catch {}
-  return diagnosticsLib.buildDiagnostics({
-    appVersion: app.getVersion(),
-    electronVersion: process.versions.electron,
-    chromeVersion: process.versions.chrome,
-    nodeVersion: process.versions.node,
-    userDataDir: app.getPath('userData'),
-    stateDir: engineStateDir(),
-    logPath: mainLogger.getLogPath(),
-    engineExe,
-    engineSha256: engineExe ? sha256FileSync(engineExe) : null,
-    engineFiles: engineExe ? countFilesInDir(path.dirname(engineExe)) : null,
-    bridgeExe,
-    bridgeSha256: bridgeExe ? sha256FileSync(bridgeExe) : null,
-    bridgeVersion: bridgeClient.getVersion(),
-    bridgeStats: bridgeClient.getStats(),
-    bridgeStderrTail: bridgeClient.getStderrTail(),
-    permissions,
-    hotkeyConflicts: hotkeyManager.getConflicts(),
-    hotkeyHistory: hotkeyManager.getHistory(),
-    flags: featureFlags,
-    totalNativeShotsDispatched,
-    updateFeedUrl: featureFlags.updateFeedUrl || '',
-    homeDir: os.homedir(),
-  });
-}
-
-function exportSupportBundle() {
-  try {
-    const bundle = collectDiagnostics();
-    let logTail = '';
+  const tryReg = (accel, action) => {
+    if (!accel || registered[accel]) return;
     try {
-      const lp = mainLogger.getLogPath();
-      if (lp && fs.existsSync(lp)) logTail = fs.readFileSync(lp, 'utf8').split('\n').slice(-200).join('\n');
-    } catch {}
-    bundle.logTail = diagnosticsLib.redactText(logTail, os.homedir());
-    const dir = path.join(app.getPath('userData'), 'support');
-    fs.mkdirSync(dir, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const file = path.join(dir, `support-${stamp}.json`);
-    const text = JSON.stringify(bundle, null, 2);
-    fs.writeFileSync(file, text);
-    mainLogger.info('support-bundle-exported', { file, bytes: text.length });
-    return { ok: true, path: file, bytes: text.length };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-}
+      const ok = globalShortcut.register(accel, () => {
+        if (action === 'STOP') {
+          sendBridgeCommand({ cmd: 'release' }).catch(() => {});
+        }
+        if ((action === 'HOOK' || action === 'GOAL') && mainWindow && !mainWindow.isDestroyed()) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+        }
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('desktop:global-hotkey', action);
+        }
+      });
+      if (ok) registered[accel] = action;
+    } catch (err) {
+      console.warn(`[Hotkeys] Failed to register ${accel}:`, err.message);
+    }
+  };
 
-let focusPollerProc = null;
-let focusWasLost = false;
+  // Always-safe F-keys & emergency stop chord
+  tryReg(toElectronAccelerator(hotkeys?.stopBot) || 'F9', 'STOP');
+  tryReg(toElectronAccelerator(hotkeys?.startBot) || 'F7', 'START');
+  tryReg(toElectronAccelerator(hotkeys?.toggleBot), 'TOGGLE');
+  tryReg('F7', 'START');
+  tryReg('F9', 'STOP');
+  tryReg('CommandOrControl+Shift+X', 'STOP');
 
-function ensureFocusPoller() {
-  if (!featureFlags.autoReleaseOnFocusLoss || focusPollerProc) return;
-  if (!lastPickedSource.hwnd) return;
-  const psScript = [
-    'Add-Type -Namespace Win32 -Name Native -MemberDefinition "[DllImport(\\"user32.dll\\")] public static extern System.IntPtr GetForegroundWindow();"',
-    'while ($true) { try { [Console]::Out.WriteLine([Win32.Native]::GetForegroundWindow().ToInt64()) } catch {} Start-Sleep -Milliseconds 500 }',
-  ].join('\n');
-  try {
-    focusPollerProc = spawn(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript],
-      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
-    );
-  } catch {
-    focusPollerProc = null;
-    return;
-  }
-  let buf = '';
-  focusPollerProc.stdout.on('data', (chunk) => {
-    buf += chunk.toString();
-    let idx;
-    while ((idx = buf.indexOf('\n')) !== -1) {
-      const line = buf.slice(0, idx).trim();
-      buf = buf.slice(idx + 1);
-      const fg = Number(line);
-      if (!Number.isFinite(fg) || fg <= 0) continue;
-      const picked = lastPickedSource.hwnd || 0;
-      if (!picked) {
-        focusWasLost = false;
-        continue;
+  // Always register dedicated Numpad quick keys globally (zero typing interference)
+  tryReg('num1', 'HOOK');
+  tryReg('num2', 'SEAT');
+  tryReg('num3', 'FIRE');
+  tryReg('numadd', 'BET_UP');
+  tryReg('numsub', 'BET_DOWN');
+  tryReg('num4', 'WEAPON');
+  tryReg('num5', 'GOAL');
+  tryReg('num6', 'MODE');
+  tryReg('num7', 'VOICE');
+  tryReg('num8', 'MEASURE_LAG');
+  tryReg('num9', 'STOP');
+  tryReg('num0', 'TOGGLE');
+
+  // Register top-row quick keys globally when a live window is hooked and quick keys are enabled
+  if (options?.enableQuickKeys === true) {
+    const quickBindings = [
+      [hotkeys?.toggleWindowHook ?? 'Digit1', 'HOOK'],
+      [hotkeys?.cycleSeat ?? 'Digit2', 'SEAT'],
+      [hotkeys?.singleShot ?? 'Digit3', 'FIRE'],
+      [hotkeys?.betIncrease ?? 'Equal', 'BET_UP'],
+      [hotkeys?.betDecrease ?? 'Minus', 'BET_DOWN'],
+      [hotkeys?.cycleWeapon ?? 'Digit4', 'WEAPON'],
+      [hotkeys?.setGoal ?? 'Digit5', 'GOAL'],
+      [hotkeys?.cycleFiringMode ?? 'Digit6', 'MODE'],
+      [hotkeys?.toggleVoiceTriggers ?? 'Digit7', 'VOICE'],
+      [hotkeys?.measureLag ?? 'Digit8', 'MEASURE_LAG'],
+      [hotkeys?.stopQuickKey ?? 'Digit9', 'STOP'],
+      [hotkeys?.stopEscape ?? 'Escape', 'STOP'],
+      [hotkeys?.rpsIncrease ?? 'BracketRight', 'RPS_UP'],
+      [hotkeys?.rpsDecrease ?? 'BracketLeft', 'RPS_DOWN'],
+      [hotkeys?.toggleBot ?? 'Digit0', 'TOGGLE'],
+    ];
+    for (const [code, action] of quickBindings) {
+      for (const accel of toQuickKeyAccelerators(code)) {
+        tryReg(accel, action);
       }
-      if (fg === picked) {
-        focusWasLost = false;
-      } else if (!focusWasLost) {
-        focusWasLost = true;
-        mainLogger.event('focus-lost-release', { picked, foreground: fg });
-        bridgeClient.send({ cmd: 'release' }).catch(() => {});
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:global-hotkey', 'STOP');
-      }
     }
-  });
-  focusPollerProc.on('exit', () => {
-    focusPollerProc = null;
-  });
-  focusPollerProc.on('error', () => {
-    focusPollerProc = null;
-  });
-}
-
-function stopFocusPoller() {
-  if (focusPollerProc) {
-    try {
-      focusPollerProc.kill();
-    } catch {}
-    focusPollerProc = null;
   }
+
+  return registered;
 }
-
-async function checkForUpdates() {
-  const feed = (featureFlags.updateFeedUrl || '').replace(/\/+$/, '');
-  if (!feed) return { ok: true, checked: false, reason: 'no-feed', current: app.getVersion() };
-  try {
-    const resp = await fetch(`${feed}/update.json`);
-    if (!resp.ok) return { ok: false, checked: true, error: 'HTTP ' + resp.status, current: app.getVersion() };
-    const meta = await resp.json();
-    const updateAvailable = diagnosticsLib.compareVersions(meta.version, app.getVersion()) > 0;
-    if (updateAvailable && mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('desktop:update-available', meta);
-    }
-    return { ok: true, checked: true, updateAvailable, latest: meta.version || null, current: app.getVersion() };
-  } catch (err) {
-    return { ok: false, checked: true, error: String((err && err.message) || err), current: app.getVersion() };
-  }
-}
-
-const bridgeClient = new BridgeClient({
-  isSupported: isBridgeSupported,
-  resolveExecutable: resolveBridgeExecutable,
-});
-
-const engineClient = new EngineClient({
-  isSupported: () => process.platform === 'win32',
-  resolveExecutable: resolveEngineExecutable,
-  getStateDir: engineStateDir,
-});
-
-// ---------------------------------------------------------------------------
-// Global OS-Wide Hotkeys, Voice Triggers, OCR
-// ---------------------------------------------------------------------------
-const hotkeyManager = createHotkeyManager({
-  globalShortcut,
-  getMainWindow: () => mainWindow,
-  releaseInput: () => bridgeClient.send({ cmd: 'release' }),
-});
-
-const voiceController = createVoiceController({
-  releaseInput: () => bridgeClient.send({ cmd: 'release' }),
-  sendToRenderer: (channel, payload) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(channel, payload);
-    }
-  },
-});
 
 // ---------------------------------------------------------------------------
 // Bundled Vite Static Server (app://joefish)
 // ---------------------------------------------------------------------------
 function resolveDistFile(requestUrl) {
-  const indexPath = path.join(DIST_ROOT, 'index.html');
-  let pathname;
-  try {
-    const parsed = new URL(requestUrl);
-    pathname = decodeURIComponent(parsed.pathname || '/');
-    if (pathname === '/' || pathname === '') pathname = '/index.html';
-    const normalized = path.normalize(pathname).replace(/^([/\\])+/, '');
-    const candidate = path.resolve(DIST_ROOT, normalized);
-    const rel = path.relative(DIST_ROOT, candidate);
-    if (rel.startsWith('..') || path.isAbsolute(rel)) return indexPath;
-    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
-    return indexPath;
-  } catch {
-    return indexPath;
+  const parsed = new URL(requestUrl);
+  let pathname = decodeURIComponent(parsed.pathname || '/');
+  if (pathname === '/' || pathname === '') {
+    pathname = '/index.html';
   }
-}
+  const normalized = path.normalize(pathname).replace(/^([/\\])+/, '');
+  const candidate = path.resolve(DIST_DIR, normalized);
 
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.webmanifest': 'application/manifest+json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.ico': 'image/x-icon',
-  '.webp': 'image/webp',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-  '.wav': 'audio/wav',
-  '.mp3': 'audio/mpeg',
-};
+  if (!candidate.startsWith(path.resolve(DIST_DIR))) {
+    return path.join(DIST_DIR, 'index.html');
+  }
 
-function getMimeType(filePath) {
-  const ext = path.extname(filePath).toLowerCase();
-  return MIME_TYPES[ext] || 'application/octet-stream';
+  if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+    return candidate;
+  }
+
+  return path.join(DIST_DIR, 'index.html');
 }
 
 function buildAppMenu() {
@@ -575,9 +362,7 @@ function buildAppMenu() {
         { type: 'separator' },
         { role: 'togglefullscreen' },
         { type: 'separator' },
-        ...(process.env.JOEFISH_ENABLE_DEVTOOLS === '1' || featureFlags.enableDevTools
-          ? [{ role: 'toggleDevTools' }]
-          : []),
+        { role: 'toggleDevTools' },
       ],
     },
     {
@@ -590,14 +375,11 @@ function buildAppMenu() {
 
 function createMainWindow() {
   const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
-  const savedState = loadWindowState();
 
   mainWindow = new BrowserWindow({
     title: 'JoeFi$h 2.0 — Tactical Fish Table Command',
-    x: savedState && Number.isFinite(savedState.x) ? savedState.x : undefined,
-    y: savedState && Number.isFinite(savedState.y) ? savedState.y : undefined,
-    width: savedState ? savedState.width : 1440,
-    height: savedState ? savedState.height : 900,
+    width: 1440,
+    height: 900,
     minWidth: 1024,
     minHeight: 680,
     backgroundColor: '#070B12',
@@ -608,10 +390,7 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
+      sandbox: false,
       backgroundThrottling: false,
     },
   });
@@ -621,161 +400,31 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isTrustedAppUrl(url)) {
-      return { action: 'allow' };
-    }
     if (/^https?:\/\//i.test(url)) {
-      shell.openExternal(url).catch(() => {});
+      shell.openExternal(url);
+      return { action: 'deny' };
     }
-    return { action: 'deny' };
+    return { action: 'allow' };
   });
-
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (isTrustedAppUrl(url)) return;
-    event.preventDefault();
-    if (/^https?:\/\//i.test(url)) {
-      shell.openExternal(url).catch(() => {});
-    }
-  });
-
-  mainWindow.webContents.on('will-redirect', (event, url) => {
-    if (isTrustedAppUrl(url)) return;
-    event.preventDefault();
-    if (/^https?:\/\//i.test(url)) {
-      shell.openExternal(url).catch(() => {});
-    }
-  });
-
-  mainWindow.webContents.on('will-attach-webview', (event) => {
-    event.preventDefault();
-  });
-
-  mainWindow.on('close', () => saveWindowState());
 
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 
-  mainWindow.webContents.on('did-finish-load', () => {
-    try {
-      mainWindow.webContents
-        .executeJavaScript(
-          featureFlags.offlineMode
-            ? `localStorage.setItem('jf-offline-mode','1')`
-            : `localStorage.removeItem('jf-offline-mode')`
-        )
-        .catch(() => {});
-    } catch {}
-    if (featureFlags.autoHookOnLaunch && savedAutoSource && autoHookArmed) {
-      let attempts = 0;
-      const tryClick = async () => {
-        attempts += 1;
-        if (await tryAutoHookClick()) return;
-        if (attempts < 8) setTimeout(tryClick, 1500).unref?.();
-        else mainLogger.event('auto-hook-click-exhausted', { attempts });
-      };
-      setTimeout(tryClick, 1500).unref?.();
-    }
-  });
-
   mainWindow.loadURL(`${APP_ORIGIN}/`);
-}
-
-function setMiniHud(enabled) {
-  if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, isMiniHud: false };
-  if (enabled && !isMiniHudActive) {
-    savedNormalBounds = mainWindow.getBounds();
-    isMiniHudActive = true;
-    const wa = screen.getPrimaryDisplay().workArea;
-    const pillW = Math.min(860, Math.max(640, Math.round(wa.width * 0.56)));
-    const pillH = 64;
-    mainWindow.setAlwaysOnTop(true, 'screen-saver');
-    mainWindow.setMinimumSize(520, 56);
-    mainWindow.setBounds({
-      width: pillW,
-      height: pillH,
-      x: Math.round(wa.x + (wa.width - pillW) / 2),
-      y: Math.round(wa.y + wa.height - pillH - 8),
-    });
-  } else if (!enabled && isMiniHudActive) {
-    isMiniHudActive = false;
-    mainWindow.setAlwaysOnTop(false);
-    mainWindow.setMinimumSize(1024, 680);
-    if (savedNormalBounds) {
-      mainWindow.setBounds(savedNormalBounds);
-    } else {
-      mainWindow.setBounds({ width: 1440, height: 900 });
-      mainWindow.center();
-    }
-  }
-  return { ok: true, isMiniHud: isMiniHudActive };
-}
-
-function focusMainWindow() {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-  }
-}
-
-function createTray() {
-  try {
-    const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
-    const icon = nativeImage.createFromPath(iconPath);
-    tray = new Tray(icon.resize({ width: 16, height: 16 }));
-    tray.setToolTip('JoeFi$h 2.0');
-    const menu = Menu.buildFromTemplate([
-      { label: 'Show Window', click: () => focusMainWindow() },
-      { label: 'Start Bot', click: () => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('desktop:global-hotkey', 'START') },
-      {
-        label: 'Stop Bot',
-        click: () => {
-          bridgeClient.send({ cmd: 'release' }).catch(() => {});
-          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:global-hotkey', 'STOP');
-        },
-      },
-      { label: 'Toggle Mini HUD', click: () => setMiniHud(!isMiniHudActive) },
-      { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() },
-    ]);
-    tray.setContextMenu(menu);
-    tray.on('click', () => focusMainWindow());
-  } catch (err) {
-    console.warn('[Tray] unavailable:', err && err.message ? err.message : err);
-    tray = null;
-  }
 }
 
 // ---------------------------------------------------------------------------
 // Interactive Live Window & Screen Picker Modal
 // ---------------------------------------------------------------------------
 let activePickerWindow = null;
-let latestSourcesCache = { at: 0, data: null };
 let activePickerResolve = null;
 let latestSourcesById = new Map();
 
-function isPickerSender(event) {
-  try {
-    return Boolean(
-      activePickerWindow &&
-      !activePickerWindow.isDestroyed() &&
-      event &&
-      event.sender === activePickerWindow.webContents &&
-      event.senderFrame === activePickerWindow.webContents.mainFrame
-    );
-  } catch {
-    return false;
-  }
-}
-
 async function fetchCaptureSources() {
-  if (latestSourcesCache.data && Date.now() - latestSourcesCache.at < 5000) return latestSourcesCache.data;
-  const scaleFactor = Math.min(2, Math.max(1, screen.getPrimaryDisplay().scaleFactor || 1));
-  const thumbW = Math.round(320 * scaleFactor);
   const sources = await desktopCapturer.getSources({
     types: ['window', 'screen'],
-    thumbnailSize: { width: thumbW, height: Math.round((thumbW * 9) / 16) },
+    thumbnailSize: { width: 320, height: 180 },
     fetchWindowIcons: true,
   });
 
@@ -797,21 +446,6 @@ async function fetchCaptureSources() {
       thumbnail = '';
     }
 
-    // Minimized/occluded windows capture as pure black on Windows; flag them
-    // so the picker can warn before the user hooks a blank source.
-    let appearsBlank = false;
-    try {
-      if (kind === 'window' && src.thumbnail && !src.thumbnail.isEmpty()) {
-        const bmp = src.thumbnail.resize({ width: 8, height: 8 }).getBitmap();
-        let sum = 0;
-        const n = bmp.length / 4;
-        for (let i = 0; i < bmp.length; i += 4) sum += (bmp[i] + bmp[i + 1] + bmp[i + 2]) / 3;
-        appearsBlank = n > 0 && sum / n < 4;
-      }
-    } catch {
-      appearsBlank = false;
-    }
-
     let appIcon = '';
     try {
       if (src.appIcon && !src.appIcon.isEmpty()) {
@@ -827,11 +461,9 @@ async function fetchCaptureSources() {
       kind,
       thumbnail,
       appIcon,
-      appearsBlank,
     });
   }
 
-  latestSourcesCache = { at: Date.now(), data: serialized };
   return serialized;
 }
 
@@ -907,25 +539,12 @@ function openDesktopSourcePicker() {
         preload: path.join(__dirname, 'picker-preload.cjs'),
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: true,
-        webSecurity: true,
-        allowRunningInsecureContent: false,
-        webviewTag: false,
+        sandbox: false,
       },
     });
 
     activePickerWindow = picker;
     picker.setMenuBarVisibility(false);
-
-    const pickerUrl = pathToFileURL(path.join(__dirname, 'picker.html')).href;
-    picker.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    picker.webContents.on('will-navigate', (event, url) => {
-      if (url !== pickerUrl) event.preventDefault();
-    });
-    picker.webContents.on('will-redirect', (event, url) => {
-      if (url !== pickerUrl) event.preventDefault();
-    });
-    picker.webContents.on('will-attach-webview', (event) => event.preventDefault());
 
     picker.once('ready-to-show', () => {
       if (!picker.isDestroyed()) {
@@ -949,9 +568,31 @@ function openDesktopSourcePicker() {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Application bootstrap
-// ---------------------------------------------------------------------------
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+};
+
+function getMimeType(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  return MIME_TYPES[ext] || 'application/octet-stream';
+}
+
 const ALLOWED_PERMISSIONS = new Set([
   'media',
   'camera',
@@ -964,101 +605,56 @@ const ALLOWED_PERMISSIONS = new Set([
   'window-management',
 ]);
 
-function isMainWindowContents(webContents) {
-  return Boolean(mainWindow && !mainWindow.isDestroyed() && webContents === mainWindow.webContents);
-}
-
 app.whenReady().then(() => {
   app.setAppUserModelId('com.joefish.tactical');
-  featureFlags = diagnosticsLib.loadFeatureFlags(app.getPath('userData'), process.env, mainLogger);
-  mainLogger = createLogger({
-    dir: path.join(app.getPath('userData'), 'logs'),
-    enabled: featureFlags.logLevel !== 'off',
-  });
-  try {
-    crashReporter.start({ uploadToServer: false, compress: true });
-  } catch {}
-  mainLogger.info('app-ready', { version: app.getVersion(), flags: featureFlags });
-  try {
-    const bridgeExe = resolveBridgeExecutable();
-    if (bridgeExe) {
-      const h = sha256FileSync(bridgeExe);
-      if (h && h.toUpperCase() !== '2D0F32C7E40108D89833D0463A9A2DFCE900FF7EEB54E4BE6638C86642CB2B00') {
-        mainLogger.warn('bridge-hash-mismatch', { expected: '2D0F32C7...', actual: h });
-      }
-    }
-  } catch {}
-  savedAutoSource = loadLastSource();
-  if (savedAutoSource) {
-    lastPickedSource = {
-      id: savedAutoSource.id,
-      name: savedAutoSource.name || '',
-      kind: savedAutoSource.kind || 'window',
-      hwnd: Number(savedAutoSource.hwnd) || 0,
-      screenIndex: Number(savedAutoSource.screenIndex) || 0,
-    };
-    mainLogger.event('auto-hook-source-loaded', { id: savedAutoSource.id, name: savedAutoSource.name || '' });
-  }
 
-  // Picker IPC handlers (only the active picker's own main frame may call them)
-  ipcMain.handle('picker:get-sources', async (event) => {
-    if (!isPickerSender(event)) return [];
+  // Picker IPC handlers
+  ipcMain.handle('picker:get-sources', async () => {
     return fetchCaptureSources();
   });
 
-  ipcMain.on('picker:select', (event, sourceId) => {
-    if (!isPickerSender(event)) return;
+  ipcMain.on('picker:select', (_event, sourceId) => {
     const chosen = latestSourcesById.get(sourceId) || null;
     if (chosen) {
       lastPickedSource = parseElectronSourceId(chosen.id, chosen.name || '');
-      saveLastSource(lastPickedSource);
     }
     closeActivePicker(chosen);
   });
 
-  ipcMain.on('picker:cancel', (event) => {
-    if (!isPickerSender(event)) return;
+  ipcMain.on('picker:cancel', () => {
     closeActivePicker(null);
   });
 
-  handleApp('desktop:get-last-picked-window', () => lastPickedSource.name);
-  handleApp('desktop:get-last-picked-source', () => lastPickedSource);
+  ipcMain.handle('desktop:get-last-picked-window', () => {
+    return lastPickedSource.name;
+  });
+
+  ipcMain.handle('desktop:get-last-picked-source', () => {
+    return lastPickedSource;
+  });
 
   // Win32 Hardware Input Bridge IPC handlers
-  handleApp('desktop:get-bridge-status', async (_event, customTitle) => {
+  ipcMain.handle('desktop:get-bridge-status', async (_event, customTitle) => {
     const hasSource = Boolean(lastPickedSource.hwnd || lastPickedSource.name || customTitle);
-    if (lastPickedSource.hwnd) ensureFocusPoller();
     const resp = hasSource
-      ? await bridgeClient.send({
+      ? await sendBridgeCommand({
           cmd: 'inspect',
           hwnd: lastPickedSource.hwnd || 0,
           title: lastPickedSource.name || customTitle || '',
           ownPid: process.pid,
         })
-      : await bridgeClient.send({ cmd: 'ping' });
+      : await sendBridgeCommand({ cmd: 'ping' });
 
     return {
       ...resp,
       available: isBridgeSupported() && Boolean(resolveBridgeExecutable()),
       totalNativeShotsDispatched,
       source: lastPickedSource,
-      bridgeVersion: bridgeClient.getVersion(),
-      bridgeStats: bridgeClient.getStats(),
-      ...(resp && resp.ok ? {} : { bridgeStderrTail: bridgeClient.getStderrTail() }),
     };
   });
 
-  handleApp('desktop:fire-shot', async (_event, payload = {}) => {
-    payload = sanitizeShotPayload(payload, { normX: 0.5, normY: 0.45, dwellMs: 28, jitterPx: 2.0, mode: 'HOLD_TRACK' });
-    const verdict = fireGuard.check({
-      targetId: payload.targetId ?? payload.target_id ?? null,
-      weapon: payload.weaponId || payload.weapon || 'default',
-    });
-    if (!verdict.ok) return { ok: false, error: verdict.error, totalNativeShotsDispatched };
-    fireGuard.record(verdict);
-    lastFireAt = verdict.now;
-    mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'fire-shot', targetId: verdict.tid, weapon: verdict.wpn });
-    const res = await bridgeClient.send({
+  ipcMain.handle('desktop:fire-shot', async (_event, payload = {}) => {
+    const res = await sendBridgeCommand({
       cmd: 'fire',
       hwnd: lastPickedSource.hwnd || 0,
       sourceKind: lastPickedSource.kind || 'window',
@@ -1082,29 +678,15 @@ app.whenReady().then(() => {
     if (res && res.ok) {
       totalNativeShotsDispatched += 1;
     }
-    // Bounded press: always release after a fire IPC so the button can never
-    // stay held between ticks (per-IPC-shot accounting stays truthful).
-    try {
-      await bridgeClient.send({ cmd: 'release' }, 500);
-    } catch {}
     return { ...res, totalNativeShotsDispatched };
   });
 
-  handleApp('desktop:test-shot', async (_event, payload = {}) => {
-    payload = sanitizeShotPayload(payload, { normX: 0.5, normY: 0.44, dwellMs: 30, jitterPx: 0, mode: 'CURSOR_PRESERVE' });
-    const verdict = fireGuard.check({
-      targetId: payload.targetId ?? payload.target_id ?? null,
-      weapon: payload.weaponId || payload.weapon || 'default',
-    });
-    if (!verdict.ok) return { ok: false, error: verdict.error, totalNativeShotsDispatched };
-    fireGuard.record(verdict);
-    lastFireAt = verdict.now;
-    mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'test-shot', targetId: verdict.tid, weapon: verdict.wpn });
+  ipcMain.handle('desktop:test-shot', async (_event, payload = {}) => {
     const safeTapMode =
       payload.mode === 'HOLD_TRACK' || payload.mode === 'CUSUM_RULES_AUTO'
         ? 'CURSOR_PRESERVE'
         : (payload.mode || 'CURSOR_PRESERVE');
-    const res = await bridgeClient.send({
+    const res = await sendBridgeCommand({
       cmd: 'fire',
       hwnd: lastPickedSource.hwnd || 0,
       sourceKind: lastPickedSource.kind || 'window',
@@ -1128,19 +710,16 @@ app.whenReady().then(() => {
     if (res && res.ok) {
       totalNativeShotsDispatched += 1;
     }
-    // Bounded press: always release after a fire IPC so the button can never
-    // stay held between ticks (per-IPC-shot accounting stays truthful).
-    try {
-      await bridgeClient.send({ cmd: 'release' }, 500);
-    } catch {}
     return { ...res, totalNativeShotsDispatched };
   });
 
-  handleApp('desktop:release-input', async () => bridgeClient.send({ cmd: 'release' }));
+  ipcMain.handle('desktop:release-input', async () => {
+    return sendBridgeCommand({ cmd: 'release' });
+  });
 
-  handleApp('desktop:measure-bridge-latency', async () => {
+  ipcMain.handle('desktop:measure-bridge-latency', async () => {
     const t0 = process.hrtime.bigint();
-    const res = await bridgeClient.send({ cmd: 'ping' }, 1200);
+    const res = await sendBridgeCommand({ cmd: 'ping' }, 1200);
     const t1 = process.hrtime.bigint();
     const rttMs = Number(t1 - t0) / 1e6;
     return {
@@ -1152,166 +731,200 @@ app.whenReady().then(() => {
   });
 
   // Offline Windows 10/11 WinRT Windows.Media.Ocr.OcrEngine Balance ROI Scanner
-  handleApp('desktop:ocr-scan-roi', async (_event, pngBase64) => scanRoiWithWindowsOcr(pngBase64));
+  ipcMain.handle('desktop:ocr-scan-roi', async (_event, pngBase64) => {
+    if (process.platform !== 'win32' || typeof pngBase64 !== 'string' || !pngBase64.trim()) {
+      return { ok: false, error: 'WINDOWS_OCR_UNAVAILABLE' };
+    }
+    const os = require('os');
+    const tmpPng = path.join(os.tmpdir(), `joefish_roi_${Date.now()}_${Math.random().toString(36).slice(2)}.png`);
+    try {
+      const buf = Buffer.from(pngBase64.replace(/^data:image\/png;base64,/, ''), 'base64');
+      await fs.promises.writeFile(tmpPng, buf);
+      const safePath = tmpPng.replace(/'/g, "''");
+      const psScript = [
+        "$ErrorActionPreference='Stop'",
+        'Add-Type -AssemblyName System.Runtime.WindowsRuntime',
+        '[void][Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]',
+        '[void][Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime]',
+        '[void][Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime]',
+        "$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]",
+        'function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(); return $t.Result }',
+        `$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync('${safePath}')) ([Windows.Storage.StorageFile])`,
+        '$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])',
+        '$dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])',
+        '$bmp = Await ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])',
+        '$eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()',
+        'if (-not $eng) { $eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new("en-US")) }',
+        '$res = Await ($eng.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])',
+        'Write-Output $res.Text',
+      ].join('; ');
+
+      const rawText = await new Promise((resolve) => {
+        const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript], { windowsHide: true });
+        let out = '';
+        const timer = setTimeout(() => { try { proc.kill(); } catch {} resolve(''); }, 4000);
+        proc.stdout.on('data', (d) => { out += d.toString('utf8'); });
+        proc.on('close', () => { clearTimeout(timer); resolve(out.trim()); });
+        proc.on('error', () => { clearTimeout(timer); resolve(''); });
+      });
+
+      if (!rawText) return { ok: false, error: 'EMPTY_OCR' };
+      const cleaned = rawText.toUpperCase().replace(/O/g, '0').replace(/[IL|]/g, '1').replace(/,/g, '').replace(/[^0-9.]/g, '');
+      const m = /(\d+(?:\.\d{1,2})?)/.exec(cleaned);
+      const parsedAmount = m ? Number(parseFloat(m[1]).toFixed(2)) : null;
+      return {
+        ok: parsedAmount !== null,
+        rawText,
+        parsedAmount,
+        engine: 'WINDOWS_OCR',
+      };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'OCR_FAILED' };
+    } finally {
+      fs.promises.unlink(tmpPng).catch(() => {});
+    }
+  });
 
   // Offline Windows SAPI5 Voice Triggers ("Joe Fish" = START, "Whoa"/"Whoa Joe" = INSTANT STOP)
-  handleApp('desktop:set-voice-triggers', async (_event, enabled, confidence) =>
-    voiceController.setEnabled(enabled, confidence)
-  );
+  let voiceProc = null;
+  const stopWindowsVoiceProcess = () => {
+    if (!voiceProc) return;
+    try { voiceProc.kill(); } catch {}
+    voiceProc = null;
+  };
+
+  ipcMain.handle('desktop:set-voice-triggers', (_event, enabled) => {
+    if (!enabled) {
+      stopWindowsVoiceProcess();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('desktop:voice-status', 'OFF');
+      }
+      return { ok: true, engine: 'OFF' };
+    }
+    if (process.platform !== 'win32') {
+      return { ok: false, engine: 'WEB_SPEECH_FALLBACK' };
+    }
+    stopWindowsVoiceProcess();
+    try {
+      const psVoice = [
+        'Add-Type -AssemblyName System.Speech',
+        '$rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine',
+        '$choices = New-Object System.Speech.Recognition.Choices',
+        '$choices.Add(@("joe fish","whoa","whoa joe","stop joe"))',
+        '$gb = New-Object System.Speech.Recognition.GrammarBuilder($choices)',
+        '$rec.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))',
+        '$rec.SetInputToDefaultAudioDevice()',
+        'Write-Output \'{"status":"LISTENING_WIN32"}\'',
+        'while ($true) {',
+        '  $res = $rec.Recognize()',
+        '  if ($res -and $res.Confidence -ge 0.55) {',
+        '    $t = $res.Text.ToLower()',
+        '    if ($t -match "whoa|stop") { Write-Output (\'{"action":"STOP","phrase":"\' + $t + \'"}\') }',
+        '    elseif ($t -match "joe fish") { Write-Output (\'{"action":"START","phrase":"\' + $t + \'"}\') }',
+        '  }',
+        '}',
+      ].join('\n');
+
+      voiceProc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psVoice], {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+
+      let buf = '';
+      voiceProc.stdout.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        let idx;
+        while ((idx = buf.indexOf('\n')) !== -1) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (!line.startsWith('{')) continue;
+          try {
+            const msg = JSON.parse(line);
+            if (msg.status && mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('desktop:voice-status', msg.status);
+            }
+            if (msg.action === 'STOP') {
+              sendBridgeCommand({ cmd: 'release' }).catch(() => {});
+              if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send('desktop:global-hotkey', 'STOP');
+              }
+            } else if (msg.action === 'START' && mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('desktop:global-hotkey', 'START');
+            }
+          } catch {}
+        }
+      });
+
+      voiceProc.on('exit', () => {
+        voiceProc = null;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('desktop:voice-status', 'OFF');
+        }
+      });
+      voiceProc.on('error', () => {
+        voiceProc = null;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('desktop:voice-status', 'ERROR');
+        }
+      });
+
+      return { ok: true, engine: 'WINDOWS_SAPI5' };
+    } catch {
+      voiceProc = null;
+      return { ok: false, engine: 'WEB_SPEECH_FALLBACK' };
+    }
+  });
 
   // OS-Wide Global Hotkeys sync
-  handleApp('desktop:sync-hotkeys', async (_event, hotkeys, options) =>
-    hotkeyManager.register(hotkeys || {}, options || {})
-  );
+  ipcMain.handle('desktop:sync-hotkeys', (_event, hotkeys, options) => {
+    return registerGlobalBotHotkeys(hotkeys || {}, options || {});
+  });
 
   // Razor-slim Always-On-Top Bottom Taskbar Pill toggle
-  handleApp('desktop:set-mini-hud', async (_event, enabled) => setMiniHud(enabled));
+  ipcMain.handle('desktop:set-mini-hud', (_event, enabled) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, isMiniHud: false };
+    if (enabled && !isMiniHudActive) {
+      savedNormalBounds = mainWindow.getBounds();
+      isMiniHudActive = true;
+      const wa = screen.getPrimaryDisplay().workArea;
+      const pillW = Math.min(860, Math.max(640, Math.round(wa.width * 0.56)));
+      const pillH = 64;
+      mainWindow.setAlwaysOnTop(true, 'screen-saver');
+      mainWindow.setMinimumSize(520, 56);
+      mainWindow.setBounds({
+        width: pillW,
+        height: pillH,
+        x: Math.round(wa.x + (wa.width - pillW) / 2),
+        y: Math.round(wa.y + wa.height - pillH - 8),
+      });
+    } else if (!enabled && isMiniHudActive) {
+      isMiniHudActive = false;
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setMinimumSize(1024, 680);
+      if (savedNormalBounds) {
+        mainWindow.setBounds(savedNormalBounds);
+      } else {
+        mainWindow.setBounds({ width: 1440, height: 900 });
+        mainWindow.center();
+      }
+    }
+    return { ok: true, isMiniHud: isMiniHudActive };
+  });
 
-  handleApp('desktop:minimize-window', async () => {
+  ipcMain.handle('desktop:minimize-window', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
     mainWindow.minimize();
     return { ok: true };
   });
 
-  // Section 3 Golden Toad Rules Engine IPC (all fail-closed; never synthesize ok:true).
-  handleApp('engine:status', async () => {
-    const exe = resolveEngineExecutable();
-    if (!exe) {
-      return { ok: false, available: false, error: 'Section 3 engine daemon unavailable', appVersion: app.getVersion() };
-    }
-    const r = await engineClient.send({ cmd: 'ping' }, 5000);
-    const out = { ...r, available: true, appVersion: app.getVersion(), stateDir: engineStateDir() };
-    if (r.ok && r.version && r.version !== app.getVersion()) {
-      out.ok = false;
-      out.error = `ENGINE_VERSION_MISMATCH daemon=${r.version} app=${app.getVersion()}`;
-    }
-    if (!r.ok) out.stderrTail = engineClient.getStderrTail();
-    return out;
-  });
-  handleApp('engine:reset', async (_event, payload = {}) => engineClient.send({ cmd: 'reset', ...payload }, 15000));
-  handleApp('engine:step', async (_event, payload = {}) => {
-    // Pace instead of rejecting: dropping a step would desync the renderer's
-    // tick counter from the daemon's. Wait for the next window, in order.
-    while (!engineStepLimiter.tryAcquire()) await new Promise((r) => setTimeout(r, 50));
-    const p = payload && typeof payload === 'object' ? payload : {};
-    return engineClient.send(
-      {
-        cmd: 'step',
-        ...p,
-        validateFields: p.validateFields === true,
-        vetoFields: p.vetoFields === true,
-        tank: validation.sanitizeTank(p.tank),
-        observedDmg: validation.sanitizeObservedDmg(p.observedDmg),
-        flashes: validation.sanitizeFlashes(p.flashes),
-      },
-      p.timeoutMs ? validation.clampNum(p.timeoutMs, 10000, 100, 60000) : 10000
-    );
-  });
-  handleApp('engine:eval', async (_event, payload = {}) => {
-    const p = payload && typeof payload === 'object' ? payload : {};
-    return engineClient.send({ cmd: 'eval', ...p, tank: validation.sanitizeTank(p.tank) }, 15000);
-  });
-  handleApp('engine:prune', async (_event, payload = {}) => {
-    const p = payload && typeof payload === 'object' ? payload : {};
-    return engineClient.send({ cmd: 'prune', ...p, nMin: validation.clampInt(p.nMin, 50, 1, 100000) }, 30000);
-  });
-  handleApp('engine:verdict', async (_event, payload = {}) => {
-    const p = payload && typeof payload === 'object' ? payload : {};
-    const reportPath = validation.resolveReportPath(engineStateDir(), p.reportPath);
-    if (!reportPath) return { ok: false, error: 'REPORT_PATH_OUTSIDE_STATE_DIR' };
-    return engineClient.send({ cmd: 'verdict', ...p, reportPath }, 15000);
-  });
-  handleApp('engine:sim', async (_event, payload = {}) => {
-    const p = payload && typeof payload === 'object' ? payload : {};
-    const reportPath = validation.resolveReportPath(engineStateDir(), p.reportPath);
-    if (!reportPath) return { ok: false, error: 'REPORT_PATH_OUTSIDE_STATE_DIR' };
-    return engineClient.send(
-      { cmd: 'sim', ...p, reportPath, ticks: validation.clampInt(p.ticks, 4000, 1, 20000) },
-      120000
-    );
-  });
-  handleApp('engine:selftest', async () => engineClient.send({ cmd: 'selftest' }, 60000));
-
-  // Diagnostics, support bundle, permission status, hotkey tooling
-  handleApp('desktop:check-for-updates', async () => checkForUpdates());
-  handleApp('engine:cancel-sim', async () => engineClient.cancelSim());
-  handleApp('desktop:get-diagnostics', async () => collectDiagnostics());
-  handleApp('desktop:export-support-bundle', async () => exportSupportBundle());
-  handleApp('desktop:get-media-access-status', async (_event, media) => {
-    const m = ['camera', 'microphone', 'screen'].includes(media) ? media : 'camera';
-    return { ok: true, media: m, status: mediaAccessStatus(m) };
-  });
-  handleApp('desktop:get-hotkey-diagnostics', async () => ({
-    conflicts: hotkeyManager.getConflicts(),
-    history: hotkeyManager.getHistory(),
-  }));
-  handleApp('desktop:hotkeys-export-profile', async (_event, hotkeys, options) => ({
-    ok: true,
-    profile: exportProfile(hotkeys || {}, options || {}),
-  }));
-  handleApp('desktop:hotkeys-import-profile', async (_event, jsonText) => importProfile(jsonText));
-
   // Grant camera, display-capture, audio, clipboard, and fullscreen permissions
-  // only to the bundled app://joefish main window.
-  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
-    if (!ALLOWED_PERMISSIONS.has(permission)) return false;
-    if (webContents && isMainWindowContents(webContents)) return true;
-    if (webContents) return false;
-    return isTrustedAppUrl(requestingOrigin);
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+    return ALLOWED_PERMISSIONS.has(permission);
   });
 
-  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    callback(ALLOWED_PERMISSIONS.has(permission) && isMainWindowContents(webContents));
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(ALLOWED_PERMISSIONS.has(permission));
   });
-
-  async function matchSavedSource(saved) {
-    const fresh = await desktopCapturer.getSources({
-      types: ['window', 'screen'],
-      thumbnailSize: { width: 1, height: 1 },
-    });
-    const byId = fresh.find((s) => s.id === saved.id);
-    if (byId) return byId;
-    if (saved.kind === 'window' && saved.hwnd) {
-      const byHwnd = fresh.find(
-        (s) => s.kind === 'window' && parseElectronSourceId(s.id, s.name).hwnd === Number(saved.hwnd)
-      );
-      if (byHwnd) return byHwnd;
-    }
-    return fresh.find((s) => s.kind === saved.kind && s.name && saved.name && s.name === saved.name) || null;
-  }
-
-  // Bring a chosen game window out of minimized/occluded state before capture:
-  // Windows yields pure-black frames for such windows even on healthy tracks.
-  async function activateWindow(hwnd) {
-    if (!hwnd) return;
-    const psScript = [
-      'Add-Type -Namespace Win32 -Name Native2 -MemberDefinition "[DllImport(\\"user32.dll\\")] public static extern bool ShowWindowAsync(System.IntPtr hWnd, int nCmdShow); [DllImport(\\"user32.dll\\")] public static extern bool SetForegroundWindow(System.IntPtr hWnd); [DllImport(\\"user32.dll\\")] public static extern bool IsIconic(System.IntPtr hWnd);"',
-      `$h = [IntPtr]${Number(hwnd)}`,
-      'if ([Win32.Native2]::IsIconic($h)) { [void][Win32.Native2]::ShowWindowAsync($h, 9) }',
-      '[void][Win32.Native2]::SetForegroundWindow($h)',
-    ].join('\n');
-    await new Promise((resolve) => {
-      let done = false;
-      const finish = () => {
-        if (!done) {
-          done = true;
-          resolve();
-        }
-      };
-      try {
-        const proc = spawn(
-          'powershell.exe',
-          ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript],
-          { windowsHide: true, stdio: 'ignore' }
-        );
-        proc.on('exit', finish);
-        proc.on('error', finish);
-        setTimeout(finish, 1500).unref?.();
-      } catch {
-        finish();
-      }
-    });
-  }
 
   // Handle navigator.mediaDevices.getDisplayMedia() with our live Window & Screen Picker
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
@@ -1341,52 +954,21 @@ app.whenReady().then(() => {
   });
 
   protocol.handle('app', async (request) => {
-    if (request.method && request.method !== 'GET' && request.method !== 'HEAD') {
-      return new Response('Method Not Allowed', { status: 405 });
-    }
-    try {
-      const filePath = resolveDistFile(request.url);
-      const headers = {
+    const filePath = resolveDistFile(request.url);
+    const data = await fs.promises.readFile(filePath);
+    return new Response(data, {
+      status: 200,
+      headers: {
         'Content-Type': getMimeType(filePath),
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
-      };
-      if (getMimeType(filePath).startsWith('text/html')) {
-        headers['Content-Security-Policy'] = APP_CSP;
-        headers['Cache-Control'] = 'no-cache';
-      } else if (/^index-[A-Za-z0-9_-]{8,}\./.test(path.basename(filePath)) || /^vendor-/.test(path.basename(filePath))) {
-        headers['Cache-Control'] = 'public, max-age=31536000, immutable';
-      }
-      if (request.method === 'HEAD') {
-        return new Response(null, { status: 200, headers });
-      }
-      const data = await fs.promises.readFile(filePath);
-      return new Response(data, { status: 200, headers });
-    } catch {
-      return new Response('Not Found', { status: 404 });
-    }
+      },
+    });
   });
 
   buildAppMenu();
   createMainWindow();
-  // First successful launch of an upgraded build: drop the staged rollback EXE.
-  try {
-    const prevExe = path.join(path.dirname(app.getPath('exe')), 'JoeFish-prev.exe');
-    if (fs.existsSync(prevExe)) fs.unlinkSync(prevExe);
-  } catch {}
-  createTray();
-  engineClient.startHealthChecks(15000);
-  bridgeKeepaliveTimer = setInterval(() => {
-    bridgeClient.send({ cmd: 'ping' }, 1200).catch(() => {});
-  }, 30000);
-  heartbeatTimer = setInterval(writeHeartbeat, 15000);
-  writeHeartbeat();
-  setTimeout(() => {
-    checkForUpdates().catch(() => {});
-  }, 30000);
 
   // Register default OS-wide hotkeys immediately on launch
-  hotkeyManager.register({ startBot: 'F7', toggleBot: 'F8', stopBot: 'F9' });
+  registerGlobalBotHotkeys({ startBot: 'F7', toggleBot: 'F8', stopBot: 'F9' });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -1396,30 +978,14 @@ app.whenReady().then(() => {
 
   app.on('before-quit', () => {
     isQuitting = true;
-    saveWindowState();
-    if (heartbeatTimer) clearInterval(heartbeatTimer);
-    if (bridgeKeepaliveTimer) clearInterval(bridgeKeepaliveTimer);
-    if (tray) {
-      try {
-        tray.destroy();
-      } catch {}
-      tray = null;
-    }
-    stopFocusPoller();
-    voiceController.stop();
-    bridgeClient.stopGracefully();
-    engineClient.stopGracefully();
-    mainLogger.close();
+    stopWindowsVoiceProcess();
+    stopBridgeGracefully();
   });
 });
 
 app.on('will-quit', () => {
-  hotkeyManager.unregisterAll();
-  if (!isQuitting) {
-    voiceController.stop();
-    bridgeClient.stopGracefully();
-    engineClient.stopGracefully();
-  }
+  globalShortcut.unregisterAll();
+  if (!isQuitting) stopBridgeGracefully();
 });
 
 app.on('window-all-closed', () => {

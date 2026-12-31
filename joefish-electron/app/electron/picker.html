@@ -3,11 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'"
-    />
-    <title>Select Live Window or Screen - JoeFi$h</title>
+    <title>Select Live Window or Screen — JoeFi$h</title>
     <style>
       :root {
         --bg: #070b12;
@@ -376,14 +372,6 @@
           name.className = 'card-name';
           name.textContent = item.name;
           meta.appendChild(name);
-
-          if (item.appearsBlank) {
-            const badge = document.createElement('div');
-            badge.className = 'card-name';
-            badge.style.color = '#fbbf24';
-            badge.textContent = 'Appears blank — restore it first';
-            meta.appendChild(badge);
-          }
 
           card.appendChild(thumbBox);
           card.appendChild(meta);
