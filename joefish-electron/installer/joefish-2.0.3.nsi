@@ -8,11 +8,11 @@ Unicode True
 !define APP_PUBLISHER "JoeFish Systems"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\JoeFish-2.0"
 !define APP_REG_KEY "Software\JoeFish 2.0"
-!define SRC_DIR "C:\Users\amand\joefish-electron\out\win-unpacked"
-!define ICON_FILE "C:\Users\amand\joefish-electron\tools\bin\joefish-original-1.ico"
+!define SRC_DIR "..\out\win-unpacked"
+!define ICON_FILE "..\tools\bin\joefish-original-1.ico"
 
 Name "${APP_NAME}"
-OutFile "C:\Users\amand\joefish-electron\release\JoeFish-2.0.3-Setup-x64.exe"
+OutFile "..\release\JoeFish-2.0.3-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\JoeFish 2.0"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
