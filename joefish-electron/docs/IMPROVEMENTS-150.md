@@ -128,5 +128,10 @@ asset (certificate, upstream sources, native source, hosting, git remote).
   and explicit `validateFields` boolean passthrough in `main.cjs`
 - [done] Paired tuner A/B harness (`tools/verify/tuner_ab.py`): 24 seeds x
   1500 ticks verdict **inconclusive** (8/6/10, p=0.79) - tuning stays off
+- [done] ISSUE-032 hardening: bundled-geometry fallback + OCR rect repair,
+  deadline-bounded preflight, window (not session) tune scoring with
+  thin-window carry-over on both sides, odds-space payload bounds, stalled
+  attribution ageing; per-knob A/B (`--knob` mode) also inconclusive
+  (theta p=0.61, fresh_pk p=1.0, cost_cap_frac p=0.18) - tuning stays off
 - [done] Apply scripts kept at repo-root `scripts/apply_field_learning.sh`
   and `scripts/apply_field_ui_ab.sh` (idempotent, guarded)

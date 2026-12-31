@@ -50,7 +50,7 @@ def _apply(eng, knobs):
         setattr(eng, a, knobs[k])
 
 
-def arm(seed, ticks, tune, verdict, tune_every):
+def arm(seed, ticks, tune, verdict, tune_every, knob=None, min_shots=8):
     """One arm of one seed. Deterministic given (seed, ticks, tune)."""
     prof = load_profile(verdict)
     with tempfile.TemporaryDirectory() as td:
@@ -65,17 +65,17 @@ def arm(seed, ticks, tune, verdict, tune_every):
         sess = Session(start_chips=start, target_chips=10 ** 15, max_ticks=ticks)
         tuner = SelfTuner(_engine_knobs(eng), path=os.path.join(td, "tune.json"),
                           rng=random.Random(seed)) if tune else None
-        shots = tuned = 0
-        wshots = 0
-        profit = 0.0
+        shots = tuned = win_shots = 0
+        profit = win_profit = 0.0
         last_tune, last_chips = 0, start
+        if knob and tuner is not None:
+            tuner.knobs = (knob,)
         for tick in range(ticks):
             chips = det.chips()
-            if tuner is not None and tick - last_tune >= tune_every:
+            if tuner is not None and tick - last_tune >= tune_every and win_shots >= min_shots:
                 last_tune = tick
-                score = profit / max(1, wshots)
-                profit = 0.0
-                wshots = 0
+                score = 100.0 * win_profit / max(1, win_shots) / max(1.0, bet_for(chips))
+                win_profit, win_shots = 0.0, 0
                 applied = tuner.observe(score)
                 if applied:
                     _apply(eng, applied)
@@ -93,9 +93,11 @@ def arm(seed, ticks, tune, verdict, tune_every):
                 last_chips = chips
                 continue
             shots += 1
-            wshots += 1
             det.fire(shot)
-            profit += det.chips() - chips
+            d = det.chips() - chips
+            profit += d
+            win_profit += d
+            win_shots += 1
             last_chips = chips
             if shot.weapon:
                 w = next(x for x in weapons if x.name == shot.weapon)
@@ -139,6 +141,9 @@ def main():
     ap.add_argument("--tune-every", type=int, default=60)
     ap.add_argument("--verdict", default="NUMERIC")
     ap.add_argument("--json", default="")
+    ap.add_argument("--knob", default=None,
+                    choices=["theta", "cold_ticks", "rearm", "fresh_pk", "cost_cap_frac"])
+    ap.add_argument("--min-shots", type=int, default=8)
     ap.add_argument("--selfcheck", action="store_true")
     ap.add_argument("--fail-on-harmful", action="store_true")
     args = ap.parse_args()
@@ -150,8 +155,8 @@ def main():
 
     rows, deltas = [], []
     for seed in range(1, args.seeds + 1):
-        off = arm(seed, args.ticks, False, args.verdict, args.tune_every)
-        on = arm(seed, args.ticks, True, args.verdict, args.tune_every)
+        off = arm(seed, args.ticks, False, args.verdict, args.tune_every, args.knob, args.min_shots)
+        on = arm(seed, args.ticks, True, args.verdict, args.tune_every, args.knob, args.min_shots)
         d = on["end"] - off["end"]
         deltas.append(d)
         rows.append({"seed": seed, "off": off["end"], "on": on["end"], "delta": d,
