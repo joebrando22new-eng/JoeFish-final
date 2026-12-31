@@ -30,7 +30,3 @@ class Duty:
         self.last = now
         self._presses.append(now)
         self.recent = list(self._presses)
-
-    def fired(self, now):
-        # Backward-compatible alias: decisions that physically fired are presses.
-        self.note_press(now)

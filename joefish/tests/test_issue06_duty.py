@@ -21,7 +21,7 @@ def test_duty_blocks_all_shots_for_60s_when_ev_floor_exceeds_scores():
             ledger.refuse("duty", reason, now)
             released = True
         else:
-            duty.fired(now)
+            duty.note_press(now)
             t = Track(1, "small_fish", (200, 200, 240, 240))
             ledger.shot(t, 1.0, np.ones(10, np.float32))
 
@@ -34,10 +34,10 @@ def test_duty_blocks_all_shots_for_60s_when_ev_floor_exceeds_scores():
 def test_duty_gap_and_rate_caps():
     duty = Duty(ev_floor=0.5, min_gap_ms=100.0, max_per_s=2)
     assert duty.allow(10.0, 1.0) == (True, "ok")
-    duty.fired(10.0)
+    duty.note_press(10.0)
     assert duty.allow(10.05, 1.0) == (False, "gap")
     assert duty.allow(10.20, 1.0) == (True, "ok")
-    duty.fired(10.20)
+    duty.note_press(10.20)
     assert duty.allow(10.50, 1.0) == (False, "rate")
     assert duty.allow(11.10, 1.0) == (True, "ok")
 

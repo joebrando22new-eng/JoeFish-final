@@ -92,14 +92,7 @@ async def _measure_locked(
                     )
             else:
                 before = await _read_balance(adapter, reader)
-            shot = getattr(ctl, "aim_and_shot", None)
-            if shot is not None:
-                await shot(cannon[0], cannon[1], hold_s=0.16, _lock=False)
-            else:  # test doubles without the bounded path
-                await ctl.aim(*cannon)
-                await ctl.fire_on()
-                await asyncio.sleep(0.16)
-                await ctl.fire_off()
+            await ctl.aim_and_shot(cannon[0], cannon[1], hold_s=0.16, _lock=False)
             await asyncio.sleep(0.30)
             after = await _read_balance(
                 adapter,

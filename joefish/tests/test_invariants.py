@@ -116,7 +116,7 @@ def test_no_shot_without_duty(tmp_path):
     # Min gap enforcement
     cfg["ev_floor"] = 0.0
     eng2, cfg2, prof, budget, aimer, led, tracks, params = _harness(tmp_path, cfg=cfg, now=10.05)
-    eng2.duty.fired(10.0)
+    eng2.duty.note_press(10.0)
     ok, stage, reason, _ = eng2.evaluate_fire_gates(tracks, params, 10.05, cfg2, prof, budget, aimer, led, 100.0)
     assert (ok, stage, reason) == (False, "duty", "gap")
 
@@ -124,7 +124,7 @@ def test_no_shot_without_duty(tmp_path):
     cfg2["min_gap_ms"] = 0
     eng3, cfg3, prof, budget, aimer, led, tracks, params = _harness(tmp_path, cfg=cfg2, now=10.5)
     for k in range(cfg3["max_per_sec"]):
-        eng3.duty.fired(10.0 + k * 0.05)
+        eng3.duty.note_press(10.0 + k * 0.05)
     ok, stage, reason, _ = eng3.evaluate_fire_gates(tracks, params, 10.5, cfg3, prof, budget, aimer, led, 100.0)
     assert (ok, stage, reason) == (False, "duty", "rate")
 

@@ -105,5 +105,5 @@ def test_duty_note_press_counts_presses():
     d.note_press(0.0)
     assert d.allow(0.05, 1.0)[0] is False
     assert d.allow(0.2, 1.0)[0] is True
-    d.fired(0.2)  # backward-compatible alias also records a press
+    d.note_press(0.2)  # records a physical press
     assert d.allow(0.25, 1.0)[0] is False

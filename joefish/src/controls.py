@@ -76,12 +76,6 @@ class Controls:
             self._in_shot = False
         return ok
 
-    async def fire_on(self):
-        """Legacy hold-to-fire. Kept only for costcal/probe callers; prefer aim_and_shot."""
-        if not self.firing:
-            await self.a.press(*self.last)
-            self.firing = True
-
     async def fire_off(self):
         """Safety release. Sets _halt so an in-flight aim_and_shot exits its hold loop."""
         self._halt = True
