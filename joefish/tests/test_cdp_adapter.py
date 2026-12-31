@@ -43,7 +43,7 @@ class _Stub:
 
 def _adapter():
     a = cdp.CdpAdapter.__new__(cdp.CdpAdapter)
-    a._ref, a._timeout, a._id, a._lock = (768, 1024), 2.0, 0, threading.Lock()
+    a._ref, a._timeout, a._id, a._lock = (768, 1024), 2.0, 0, threading.RLock()
     a._ws = None
     a._img = None
     a._ts = 0.0
@@ -51,6 +51,10 @@ def _adapter():
     a._port = 9222
     a.rect = [0, 0, 768, 1024]
     a.vw, a.vh = 768, 1024
+    a._dead = False
+    a._focus = False
+    a._focus_at = 0.0
+    a._target = None
     return a
 
 
