@@ -1,0 +1,14 @@
+id: circus_jackpot
+platform: casinofreak
+display: Circus Jackpot Shoot and Win
+status: shadow
+hud_type: fixed
+plate: entries
+ceiling_per_24h: 500
+session_reset_at: 500
+ceiling_slots: 1
+target_band: [20, 60]
+ev_floor: 0.8
+stake_ladder: [0.10, 0.20, 0.50, 1.00]
+min_seats: 1
+classes: {small: 2, mid: 20, gold: 40, crimson: 60, boss: 300}
