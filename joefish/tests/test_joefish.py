@@ -246,8 +246,13 @@ def test_f8_panic_releases_mouse_before_stopping(tmp_path):
     assert eng._ctl is not None
     time.sleep(0.05)
 
-    # Simulate active firing
-    asyncio.run_coroutine_threadsafe(eng._ctl.fire_on(), eng.loop).result(timeout=2)
+    # Simulate an in-flight bounded shot (button held inside aim_and_shot)
+    press_fut = asyncio.run_coroutine_threadsafe(
+        eng._ctl.aim_and_shot(100, 100, hold_s=30.0), eng.loop
+    )
+    deadline2 = time.time() + 2.0
+    while not eng._ctl.firing and time.time() < deadline2:
+        time.sleep(0.02)
     assert eng._ctl.firing is True
 
     # Trigger F8 panic
