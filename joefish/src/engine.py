@@ -579,7 +579,6 @@ class Engine:
 
                 if now - last_copy > 20:
                     last_copy = now
-                    self._copy_habits(now, tracks)
                     self.book.window(ledger.rtp())
                     self.book.save()
                     self.model.save()
@@ -811,31 +810,3 @@ class Engine:
             self.book.save()
             await a.close()
             self.log("stopped")
-
-    def _copy_habits(self, now, tracks):
-        incoming = {}
-        for row in self.profiler.leaderboard():
-            if row["rep"] <= 0 or self.observer.is_ours(row["id"]):
-                continue
-            h = self.profiler.habits(row["id"])
-            if not h:
-                continue
-            weight = row["shots"] * row["rep"]
-            for k, v in h.items():
-                if k == "class_mix":
-                    prev_mix, prev_w = incoming.get(k, ({}, 0.0))
-                    for c, s in v.items():
-                        prev_mix[c] = prev_mix.get(c, 0.0) + s * weight
-                    incoming[k] = (prev_mix, prev_w + weight)
-                else:
-                    prev_sum, prev_w = incoming.get(k, (0.0, 0.0))
-                    incoming[k] = (prev_sum + v * weight, prev_w + weight)
-        adopted = {}
-        for k, (val, mass) in incoming.items():
-            if mass <= 0:
-                continue
-            if k == "class_mix":
-                adopted[k] = ({c: s / mass for c, s in val.items()}, mass)
-            else:
-                adopted[k] = (val / mass, mass)
-        self.book.adopt(adopted)
