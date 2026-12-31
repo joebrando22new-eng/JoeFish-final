@@ -143,5 +143,9 @@ asset (certificate, upstream sources, native source, hosting, git remote).
   (`vetoFields` live toggle, Ctrl+Shift+E; enforcement proven to null a shot
   end-to-end, parity untouched at 365/365); normal step responses now carry
   `fieldValid`/`fieldState`/`vetoed`
+- [done] ISSUE-035: field-bucket decay (`HALF_LIFE_S` = 6h wall clock, both
+  `fieldmem` copies) - age pulls ROI to the prior, expired buckets return to
+  neutral, legacy files stamp at load; veto-rate tile thresholds are now
+  decay-aware
 - [done] Apply scripts kept at repo-root `scripts/apply_field_learning.sh`
   and `scripts/apply_field_ui_ab.sh` (idempotent, guarded)

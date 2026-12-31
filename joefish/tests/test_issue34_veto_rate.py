@@ -1,4 +1,4 @@
-"""Issue 34: veto rate is a windowed share, not a manual count."""
+"""Issue 34: windowed veto rate, session trace, and bucket decay."""
 from collections import deque
 from pathlib import Path
 import sys
@@ -7,7 +7,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
+import fieldmem
 from engine import push_trace, veto_rate
+from fieldmem import FieldMemory, state_key
+
+K = state_key(seats=2, density=4, jackpot_ratio=1.0, regime="play")
+
+
+def _bad(m, now=0.0, n=200):
+    for _ in range(n):
+        m.note(K, 1.0, 0.2, now=now)
 
 
 def test_empty_is_zero():
@@ -47,3 +56,54 @@ def test_trace_rounds():
     tr = []
     push_trace(tr, 12.3456, 0.12345)
     assert tr[0] == (12.3, 0.123)
+
+
+def test_fresh_bad_bucket_vetoes():
+    m = FieldMemory()
+    _bad(m, now=1000.0)
+    assert m.known(K, now=1000.0)
+    assert m.mult(K, now=1000.0) < 0.85
+
+
+def test_bucket_expires():
+    m = FieldMemory()
+    _bad(m, now=0.0)
+    assert m.known(K, now=0.0)
+    assert not m.known(K, now=fieldmem.HALF_LIFE_S * 6)      # 200 / 64 < MIN_WAGER
+
+
+def test_mult_returns_to_neutral_with_age():
+    m = FieldMemory()
+    _bad(m, now=0.0)
+    assert m.mult(K, now=0.0) < 0.85
+    assert m.mult(K, now=fieldmem.HALF_LIFE_S * 8) == 1.0     # expired -> neutral
+
+
+def test_roi_drifts_to_prior():
+    # Net-ROI semantics: fresh ROI is negative and age drifts it toward 0.
+    # (Under the old gross math this asserted values near 1.0 instead.)
+    m = FieldMemory()
+    _bad(m, now=0.0)
+    assert m.roi(K, now=0.0) < -0.3
+    assert abs(m.roi(K, now=fieldmem.HALF_LIFE_S * 20)) < 0.05
+
+
+def test_note_restamps():
+    m = FieldMemory()
+    _bad(m, now=0.0, n=30)
+    assert not m.known(K, now=fieldmem.HALF_LIFE_S * 4)
+    m.note(K, 1.0, 2.0, now=fieldmem.HALF_LIFE_S * 4)
+    assert m.known(K, now=fieldmem.HALF_LIFE_S * 4)
+
+
+def test_legacy_bucket_without_ts_ageing(tmp_path):
+    # Buckets saved before decay existed load with ts = load time, then age
+    # normally from there. (Rebased on the stamp: epoch-relative `now` values
+    # would clamp age to 0 against a real time.time() stamp.)
+    p = tmp_path / "f.json"
+    p.write_text('{"' + K + '": {"n": 500, "wagered": 500.0, "returned": 100.0}}', encoding="utf-8")
+    m = FieldMemory(p)
+    ts0 = m.buckets[K]["ts"]
+    assert ts0 > 0
+    assert m.known(K, now=ts0)
+    assert not m.known(K, now=ts0 + fieldmem.HALF_LIFE_S * 6)

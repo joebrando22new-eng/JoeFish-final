@@ -10,6 +10,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from daemon import TUNE_MIN_SHOTS, EngineDaemon
+import engine.fieldmem as dm
 from engine.fieldmem import FieldMemory, boss_bucket, state_key
 from engine.fieldvalid import FieldValidator
 from engine.selflearn import KNOBS, SelfTuner
@@ -121,6 +122,17 @@ def test_odds_bounds_use_odds_space():
     # min: hp 1.1-2.6, rtp 0.78 -> odds window ~0.70..10.0
     assert v.check(_msg(tank=[{"fid": 1, "cls": "min", "odds": 2.0, "x": 1, "y": 1}]))["ok"]
     assert not v.check(_msg(tank=[{"fid": 1, "cls": "min", "odds": 0.2, "x": 1, "y": 1}]))["ok"]
+
+
+def test_bucket_decay_expires_to_neutral():
+    m = FieldMemory()
+    k = "s1d0b0:armed"
+    for _ in range(200):
+        m.note(k, 1.0, 0.2, now=1000.0)
+    assert m.known(k, now=1000.0)
+    assert m.mult(k, now=1000.0) < 0.85
+    assert not m.known(k, now=1000.0 + dm.HALF_LIFE_S * 6)
+    assert m.mult(k, now=1000.0 + dm.HALF_LIFE_S * 8) == 1.0
 
 
 def test_losing_bucket_mult_below_veto():

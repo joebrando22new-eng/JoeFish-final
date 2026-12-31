@@ -7,11 +7,24 @@ term.
 """
 import json
 import math
+import time
 from pathlib import Path
 
 PRIOR_WAGER = 40.0
 PRIOR_ROI = 0.0
 MIN_WAGER = 25.0
+HALF_LIFE_S = 6 * 3600.0   # bucket weight halves every 6h of wall clock
+
+
+def _freshness(ts, now):
+    """1.0 when just written, 0.5 after one half-life, 1.0 if never stamped.
+
+    The guard is `ts is None`, not falsiness: 0.0 is a legitimate (epoch)
+    stamp and must age normally.
+    """
+    if ts is None:
+        return 1.0
+    return 0.5 ** (max(0.0, now - float(ts)) / HALF_LIFE_S)
 
 
 def density_bucket(fish_count):
@@ -39,9 +52,11 @@ class FieldMemory:
         self.load()
 
     def _rec(self, key):
-        return self.buckets.setdefault(key, {"n": 0, "wagered": 0.0, "returned": 0.0})
+        return self.buckets.setdefault(
+            key, {"n": 0, "wagered": 0.0, "returned": 0.0, "ts": 0.0}
+        )
 
-    def note(self, key, wager, returned):
+    def note(self, key, wager, returned, now=None):
         w = float(wager or 0.0)
         if not key or w <= 0:
             return None
@@ -49,25 +64,31 @@ class FieldMemory:
         r["n"] += 1
         r["wagered"] += w
         r["returned"] += max(0.0, float(returned or 0.0))
+        r["ts"] = time.time() if now is None else float(now)
         self._dirty = True
         return r
 
-    def roi(self, key):
-        # Net ROI shrunk to break-even (see bot fieldmem): (returned - wagered).
+    def roi(self, key, now=None):
+        # Net ROI shrunk to break-even (see bot fieldmem): (returned - wagered),
+        # both sides decayed by bucket age so age alone pulls toward the prior.
         r = self.buckets.get(key) or {}
-        w = float(r.get("wagered", 0.0))
-        return (float(r.get("returned", 0.0)) - w + PRIOR_ROI * PRIOR_WAGER) / (
+        f = _freshness(r.get("ts"), time.time() if now is None else float(now))
+        w = float(r.get("wagered", 0.0)) * f
+        return (float(r.get("returned", 0.0)) * f - w + PRIOR_ROI * PRIOR_WAGER) / (
             w + PRIOR_WAGER
         )
 
-    def known(self, key):
+    def known(self, key, now=None):
         r = self.buckets.get(key)
-        return bool(r) and float(r["wagered"]) >= MIN_WAGER
+        if not r:
+            return False
+        f = _freshness(r.get("ts"), time.time() if now is None else float(now))
+        return float(r["wagered"]) * f >= MIN_WAGER
 
-    def mult(self, key, lo=0.5, hi=1.5, span=0.5):
-        if not self.known(key):
+    def mult(self, key, lo=0.5, hi=1.5, span=0.5, now=None):
+        if not self.known(key, now):
             return 1.0
-        return max(lo, min(hi, 1.0 + (self.roi(key) - PRIOR_ROI) * span))
+        return max(lo, min(hi, 1.0 + (self.roi(key, now) - PRIOR_ROI) * span))
 
     def summary(self, limit=8):
         rows = [
@@ -106,6 +127,7 @@ class FieldMemory:
                     "n": int(v.get("n", 0)),
                     "wagered": float(v.get("wagered", 0.0)),
                     "returned": float(v.get("returned", 0.0)),
+                    "ts": float(v.get("ts") or time.time()),
                 }
             except (TypeError, ValueError):
                 continue
