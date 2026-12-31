@@ -12,8 +12,19 @@ PW = 3
 
 class WindowAdapter(Adapter):
     name = "window"
+    # A frame darker than this on average is a failed grab, not a dark game.
+    _BLACK_MEAN = 3.0
 
     async def open(self, spec):
+        # Per-monitor DPI awareness, so PrintWindow addresses physical pixels
+        # instead of being shrunk by the compositor on a scaled display.
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
         self.title = spec["window_title"]
         self.rect = list(spec["rect"]) if spec.get("rect") else None
         self.hwnd = spec.get("hwnd") or self._find(self.title)
@@ -85,7 +96,7 @@ class WindowAdapter(Adapter):
         except Exception:
             return True
 
-    def _grab(self):
+    def _grab_printwindow(self):
         x, y, w, h = self._window_bounds()
         if not w or not h:
             return None
@@ -99,24 +110,116 @@ class WindowAdapter(Adapter):
             bmp = win32ui.CreateBitmap()
             bmp.CreateCompatibleBitmap(dc, w, h)
             mem.SelectObject(bmp)
-            ctypes.windll.user32.PrintWindow(self.hwnd, mem.GetSafeHdc(), PW)
+            ok = ctypes.windll.user32.PrintWindow(self.hwnd, mem.GetSafeHdc(), PW)
             arr = np.frombuffer(bmp.GetBitmapBits(True), np.uint8).reshape(h, w, 4)
             win32gui.DeleteObject(bmp.GetHandle())
             mem.DeleteDC()
             dc.DeleteDC()
             win32gui.ReleaseDC(self.hwnd, hdc)
+            if not ok:
+                return None
             img = cv2.cvtColor(arr, cv2.COLOR_BGRA2BGR)
         else:
             import mss
 
-            with mss.mss() as s:
-                raw = np.array(s.grab({"left": x, "top": y, "width": w, "height": h}))
+            with mss.mss() as sct:
+                raw = np.array(sct.grab({"left": x, "top": y, "width": w, "height": h}))
             img = cv2.cvtColor(raw, cv2.COLOR_BGRA2BGR)
         if self.rect:
             rx, ry, rw, rh = self.rect
             crop = img[ry : ry + rh, rx : rx + rw]
             return crop if crop.size else img
         return img
+
+    def _frame_ok(self, img) -> bool:
+        """True when the grab produced something worth publishing."""
+        if img is None:
+            return False
+        try:
+            if getattr(img, "ndim", 0) < 2 or img.shape[0] < 8 or img.shape[1] < 8:
+                return False
+            band = img[..., :3] if img.ndim == 3 and img.shape[2] >= 3 else img
+            return float(band.mean()) >= self._BLACK_MEAN
+        except Exception:
+            return True
+
+    def _hwnd_value(self):
+        for name in ("_hwnd", "hwnd", "_handle", "handle"):
+            value = getattr(self, name, None)
+            if isinstance(value, int) and value:
+                return value
+        return None
+
+    def _screen_rect(self):
+        """Client rect in physical screen pixels, or None."""
+        hwnd = self._hwnd_value()
+        if hwnd is None:
+            return None
+        try:
+            from ctypes import wintypes
+
+            rect = wintypes.RECT()
+            if not ctypes.windll.user32.GetClientRect(hwnd, ctypes.byref(rect)):
+                return None
+            origin = wintypes.POINT(0, 0)
+            if not ctypes.windll.user32.ClientToScreen(hwnd, ctypes.byref(origin)):
+                return None
+            width = rect.right - rect.left
+            height = rect.bottom - rect.top
+            if width < 8 or height < 8:
+                return None
+            return {"left": origin.x, "top": origin.y, "width": width, "height": height}
+        except Exception:
+            return None
+
+    def _grab_screen(self):
+        """Desktop grab of the client rect. Works when PrintWindow is refused."""
+        rect = self._screen_rect()
+        if rect is None:
+            return None
+        try:
+            import mss
+        except Exception:
+            return None
+        try:
+            with mss.mss() as sct:
+                shot = sct.grab(rect)
+            arr = np.asarray(shot)
+        except Exception:
+            return None
+        if not (arr.ndim == 3 and arr.shape[2] == 4):
+            return None
+        img = cv2.cvtColor(arr, cv2.COLOR_BGRA2BGR)
+        if self.rect:
+            rx, ry, rw, rh = self.rect
+            crop = img[ry : ry + rh, rx : rx + rw]
+            return crop if crop.size else img
+        return img
+
+    def _grab(self):
+        """PrintWindow first, desktop grab as fallback.
+
+        PrintWindow returns 0 and leaves the DC black for hardware-composited
+        and protected surfaces, so the return value and the frame's brightness
+        are both verified before anything is published.
+        """
+        frame = None
+        try:
+            frame = self._grab_printwindow()
+        except Exception:
+            frame = None
+        if self._frame_ok(frame):
+            return frame
+
+        fallback = None
+        try:
+            fallback = self._grab_screen()
+        except Exception:
+            fallback = None
+        if self._frame_ok(fallback):
+            return fallback
+
+        return fallback if fallback is not None else frame
 
     async def _pump(self, fps):
         while not self._stop:
@@ -182,7 +285,11 @@ class WindowAdapter(Adapter):
 
     async def screenshot(self):
         img = self._grab()
-        return cv2.imencode(".png", img)[1].tobytes() if img is not None else b""
+        if img is None:
+            raise RuntimeError(
+                "window grab returned nothing (PrintWindow and desktop fallback both failed)"
+            )
+        return cv2.imencode(".png", img)[1].tobytes()
 
     async def close(self):
         self._stop = True

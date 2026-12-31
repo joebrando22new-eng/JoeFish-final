@@ -706,10 +706,12 @@ class Engine:
                 if ctl.firing:
                     self.log("stuck press released at loop top")
                     await ctl.fire_off()
-                if not a.focused():
+                # Focus gates firing, not capture. Gating capture starved the
+                # preview whenever the panel had focus, because _publish never ran.
+                focused = a.focused()
+                self.status["focused"] = focused
+                if not focused:
                     await ctl.fire_off()
-                    await asyncio.sleep(0.2)
-                    continue
 
                 fr = await a.frame(after=last_tick)
                 if fr.image is None or (fr.ts > 0 and now - fr.ts > cfg["stale_ms"] / 1000):
@@ -845,6 +847,7 @@ class Engine:
                             and self.exam.last_accepted is not None
                             and not probe_sent
                             and not self.dry
+                            and focused
                         ):
                             probe_sent = True
                             try:
@@ -988,7 +991,7 @@ class Engine:
                     if throttle_skip:
                         ledger.refuse("table", "throttle", now)
                     fired_ok = self.dry and not pending_skip and not wager_cap_hit and not throttle_skip
-                    if not self.dry and not pending_skip and not wager_cap_hit and not throttle_skip:
+                    if not self.dry and not pending_skip and not wager_cap_hit and not throttle_skip and focused:
                         try:
                             fired_ok = await ctl.aim_and_shot(
                                 pick[0],
