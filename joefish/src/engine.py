@@ -93,6 +93,8 @@ class Engine:
         self.leave_requested = False
         self._stake_mult = 1.0
         self._wager_window = []
+        self._last_shot_wager = None
+        self._fire_seq = 0
 
     def log(self, m):
         self.events.put(f"{time.strftime('%H:%M:%S')}  {m}")
@@ -467,10 +469,11 @@ class Engine:
 
             # Local policy only: no network call may sit between observation and fire.
             prev_level = budget.level
-            # Stake multiplier applies only once armed: changing the wager before
-            # exam delta-confirmation would break the verifier's expected delta.
-            _mult = getattr(self, "_stake_mult", 1.0) if self.exam.state in ("Armed", "Firing") else 1.0
-            want = budget.resize(max(1, int(policy.choose_level(bal) * _mult)), bal)
+            # NOTE: the table stake multiplier is applied as a fire-rate throttle
+            # in the main loop, not by resizing the wager here: changing the
+            # wager between a shot and its confirming read breaks the verifier's
+            # exact-delta check (stake_hint must be the wager at shot time).
+            want = budget.resize(policy.choose_level(bal), bal)
             if want > prev_level and self.ceiling is not None:
                 gain = max(0.0, float(bal if bal is not None else start_bal) - float(start_bal))
                 ok_ceil, ceil_reason = self.ceiling.can_redeem(
@@ -608,13 +611,14 @@ class Engine:
                             bal_box,
                             self.exam.anchor,
                             prev_acc,
-                            budget.wager(),
+                            self._last_shot_wager or budget.wager(),
                         )
                         _, r_reason = self.exam.on_read(r, now, budget.ladder[0])
                         if r.confirmed:
                             self.status["balance"] = r.value
                             budget.set_balance(r.value, cfg["goal"]["fraction"])
                             _resolved, _ = ledger.on_confirmed_read(r, prev_acc, model=self.model, now=now)
+                            self._last_shot_wager = None
                             if _resolved:
                                 self.table_state.note_shot(True)
                             if prev_acc is not None and not self.dry:
@@ -657,6 +661,7 @@ class Engine:
                             if probe_ok:
                                 self.duty.note_press(now)
                                 ledger.probe(budget.wager(), gun=budget.wager(), now=now)
+                                self._last_shot_wager = budget.wager()
 
                 td = self.table_state.evaluate(
                     seats=self.observer.others() + 1,
@@ -703,8 +708,21 @@ class Engine:
                         if recent_wager + budget.wager() > 0.20 * max(float(bal_now), 0.0):
                             wager_cap_hit = True
                             ledger.refuse("wager_cap", "per-minute wager cap", now)
-                    fired_ok = self.dry
-                    if not self.dry and not pending_skip and not wager_cap_hit:
+                    # THROTTLE halves shot frequency (not wager): changing the
+                    # wager mid-confirmation breaks the verifier's exact delta.
+                    # Never skip when the exam's last confirmed read is ageing
+                    # out: a skipped shot means no balance change, no fresh read.
+                    _fresh_age = (now - self.exam.last_confirmed_ts) if self.exam.last_confirmed_ts is not None else 0.0
+                    throttle_skip = (
+                        td.action == "THROTTLE"
+                        and (self._fire_seq % 2 == 0)
+                        and _fresh_age < float(cfg["freshness_ms"]) / 1000.0 * 0.5
+                    )
+                    self._fire_seq += 1
+                    if throttle_skip:
+                        ledger.refuse("table", "throttle", now)
+                    fired_ok = self.dry and not pending_skip and not wager_cap_hit and not throttle_skip
+                    if not self.dry and not pending_skip and not wager_cap_hit and not throttle_skip:
                         try:
                             fired_ok = await ctl.aim_and_shot(
                                 pick[0],
@@ -720,6 +738,7 @@ class Engine:
                     if fired_ok:
                         self.duty.note_press(now)
                         gun_val = budget.wager()
+                        self._last_shot_wager = gun_val
                         self._wager_window.append((now, gun_val))
                         self.table_state.note_shot(False)
                         dist_px = math.hypot(
@@ -745,7 +764,7 @@ class Engine:
                             payout=aim.value_of(pick[2]),
                             now=now,
                         )
-                    elif not pending_skip and not wager_cap_hit:
+                    elif not pending_skip and not wager_cap_hit and not throttle_skip:
                         ledger.refuse("input", "press failed", now)
                 if pick and aim.should_abandon(now):
                     aim.current = None
