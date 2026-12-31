@@ -505,6 +505,7 @@ class Engine:
         open_spec.setdefault("url", cfg.get("url", ""))
         open_spec.setdefault("cdp_url", cfg.get("cdp_url", ""))
         open_spec.setdefault("auto_hook", bool(cfg.get("auto_hook", True)))
+        open_spec.setdefault("window_title", cfg.get("window_title", ""))
         open_spec.setdefault("on_log", self.log)
 
         a = self.adapter = self._make_adapter(self.adapter_kind)

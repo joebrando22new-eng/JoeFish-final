@@ -6,6 +6,7 @@ DEFAULTS = {
     "profile_dir": "./chrome-profile",
     "cdp_url": "",
     "auto_hook": True,
+    "window_title": "",
     "adapter": "browser",
     "viewport": [1366, 768],
     "fps": 30,
@@ -98,6 +99,9 @@ def validate_config(cfg: dict) -> list[str]:
         e.append(f"cdp_url must be a string: {cdp!r}")
     if not isinstance(cfg.get("auto_hook"), bool):
         e.append(f"auto_hook must be a bool: {cfg.get('auto_hook')!r}")
+    wt = cfg.get("window_title")
+    if not isinstance(wt, str):
+        e.append(f"window_title must be a string: {wt!r}")
 
     if cfg.get("adapter") not in ADAPTERS:
         e.append(f"adapter {cfg.get('adapter')!r} not in {ADAPTERS}")

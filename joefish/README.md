@@ -25,6 +25,7 @@ Every leaf key in `config.yaml` and `src/config_valid.py` (`DEFAULTS`):
 | `profile_dir` | `"./chrome-profile"` | `str` (non-empty) | Persistent Chromium user-data directory for browser sessions. |
 | `cdp_url` | `""` | `str` | CDP endpoint of an already-running Chrome to hook (e.g. `http://127.0.0.1:9222`). Empty = auto-probe common ports. |
 | `auto_hook` | `true` | `bool` | On start, try to hook an existing Chrome debug session before launching a new browser. Falls back to launch when no debug session is found. |
+| `window_title` | `""` | `str` | Window adapter: case-insensitive substring of the target desktop window title to hook. |
 | `adapter` | `"browser"` | `"browser" \| "window" \| "adb"` | Capture and synthetic input backend adapter. |
 | `viewport` | `[1366, 768]` | `[int > 0, int > 0]` | Logical browser viewport width and height in pixels. |
 | `fps` | `30` | `int` (`1..240`) | Target capture/control loop frame rate. |
