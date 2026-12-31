@@ -93,6 +93,40 @@ class RateLimiter {
   }
 }
 
+/**
+ * Per-target + per-weapon re-fire guard for the fire IPC path.
+ * A bare global interval lets duplicate shots at the same fish through
+ * within one tick; this keys the cooldown on (targetId, weapon) instead.
+ */
+class FireGuard {
+  constructor(minIntervalMs = 120) {
+    this._min = minIntervalMs;
+    this._byTarget = new Map();
+    this._byWeapon = new Map();
+  }
+  check({ targetId, weapon } = {}, now = Date.now()) {
+    const tid = targetId ?? null;
+    const wpn = weapon || 'default';
+    if (tid != null) {
+      const prev = this._byTarget.get(tid) || 0;
+      if (now - prev < this._min) return { ok: false, error: 'TARGET_REFIRE_COOLDOWN' };
+    }
+    const prevW = this._byWeapon.get(wpn) || 0;
+    if (now - prevW < this._min) return { ok: false, error: 'WEAPON_COOLDOWN' };
+    return { ok: true, now, tid, wpn };
+  }
+  record(verdict) {
+    if (!verdict || !verdict.ok) return;
+    if (verdict.tid != null) this._byTarget.set(verdict.tid, verdict.now);
+    this._byWeapon.set(verdict.wpn, verdict.now);
+    if (this._byTarget.size > 512) {
+      const cut = verdict.now - 60000;
+      for (const [k, v] of this._byTarget) if (v < cut) this._byTarget.delete(k);
+      for (const [k, v] of this._byWeapon) if (v < cut) this._byWeapon.delete(k);
+    }
+  }
+}
+
 module.exports = {
   VALID_CLASSES,
   clampNum,
@@ -102,4 +136,5 @@ module.exports = {
   sanitizeFlashes,
   resolveReportPath,
   RateLimiter,
+  FireGuard,
 };

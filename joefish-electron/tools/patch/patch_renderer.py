@@ -34,7 +34,7 @@ PRISTINE_SHA256 = {
 # deliberately (and will fail --check until app/dist is regenerated + re-pinned).
 EXPECTED_OUTPUT_SHA256 = {
     HTML_OUT.name: "c4528f6fa713c2c25bab2ccb7b3e7804240f081b2e55db03b15eacf0593cb8b2",
-    JS_OUT.name: "ca2bd3d51db7cd719b4c1dc42ec5b996b489715193537cacffbce23beaa0d332",
+    JS_OUT.name: "83b55c60400d4af28d7735664e1219e1ce1b1ba5544b8e42a074afc1d283dd72",
 }
 
 
@@ -212,6 +212,11 @@ def build_outputs() -> tuple[bytes, bytes]:
         (
             'f=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":n},body:JSON.stringify({contents:[{parts:[{text:u}]}]})});',
             'f=await(window.localStorage&&window.localStorage.getItem("jf-offline-mode")==="1"?Promise.resolve({ok:false,json:async()=>({})}):fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":n},body:JSON.stringify({contents:[{parts:[{text:u}]}]})}));',
+        ),
+        # 30. Carry target/weapon identity on every fire IPC for the main-process dedupe guard
+        (
+            "Le.fireWin32Shot({normX:_t.normX",
+            "Le.fireWin32Shot({targetId:x.id,weaponId:wEff,normX:_t.normX",
         ),
     ]
     s_new = apply_replacements(s, js_repls, "bundle")

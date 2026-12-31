@@ -33,6 +33,7 @@ Every leaf key in `config.yaml` and `src/config_valid.py` (`DEFAULTS`):
 | `hysteresis` | `0.18` | `float` (`0.0..1.0`) | Relative score advantage required to switch locked targets. |
 | `reaction_ms` | `90` | `float >= 0` | Minimum human-like reaction delay in milliseconds. |
 | `stale_ms` | `500` | `float > 0` | Maximum frame capture age (ms) before firing pauses safely. |
+| `shot_hold_s` | `0.08` | `float` (`0 < x <= 0.5`) | Bounded press duration per shot (seconds); the button is always released after this hold. |
 | `tremor.sigma_px` | `1.4` | `float >= 0` | Gaussian micro-tremor standard deviation in logical pixels. |
 | `tremor.saccade_p` | `0.05` | `float` (`0.0..1.0`) | Per-tick probability of a subtle cursor saccade perturbation. |
 | `budget.max_level` | `10` | `int >= 1` | Maximum selectable wager ladder rung index. |

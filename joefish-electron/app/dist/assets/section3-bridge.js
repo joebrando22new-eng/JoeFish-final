@@ -471,6 +471,10 @@
 
     noteLiveShot(x, weaponId, chipsDollars, betDollars, aimX, aimY) {
       this.updateContext({ chips: chipsDollars, bet: betDollars, weaponId });
+      const wSpec = weaponSpec(weaponId || this.activeWeaponId);
+      if (wSpec && wSpec.cooldown > 0 && wSpec.id !== "STANDARD") {
+        this.weaponReady[wSpec.id] = this.tick + wSpec.cooldown;
+      }
       const fx = Number.isFinite(Number(aimX)) ? Number(aimX) : Number(x && x.x) || 0;
       const fy = Number.isFinite(Number(aimY)) ? Number(aimY) : Number(x && x.y) || 0;
       this.recordFlash(fx, fy, 0, this.tick);
@@ -1258,7 +1262,7 @@
         bossInBand: res.bossInBand,
         sess: this._sessionChips(this.session, cs),
         seatCount: this.seatCount,
-        commitCooldown: false,
+        commitCooldown: true,
       });
       return res;
     }

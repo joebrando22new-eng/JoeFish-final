@@ -14,6 +14,7 @@ DEFAULTS = {
     "hysteresis": 0.18,
     "reaction_ms": 90,
     "stale_ms": 500,
+    "shot_hold_s": 0.08,
     "tremor": {
         "sigma_px": 1.4,
         "saccade_p": 0.05,
@@ -119,6 +120,8 @@ def validate_config(cfg: dict) -> list[str]:
         e.append(f"reaction_ms must be >= 0: {cfg.get('reaction_ms')!r}")
     if not _is_num(cfg.get("stale_ms")) or cfg["stale_ms"] <= 0:
         e.append(f"stale_ms must be > 0: {cfg.get('stale_ms')!r}")
+    if not _is_num(cfg.get("shot_hold_s")) or not (0.0 < cfg["shot_hold_s"] <= 0.5):
+        e.append(f"shot_hold_s out of range (0, 0.5]: {cfg.get('shot_hold_s')!r}")
 
     trem = cfg.get("tremor")
     if not isinstance(trem, dict):

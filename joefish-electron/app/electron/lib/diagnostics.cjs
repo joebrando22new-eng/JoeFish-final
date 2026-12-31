@@ -112,6 +112,7 @@ function buildDiagnostics(input) {
       historyTail: (input.hotkeyHistory || []).slice(-20),
     },
     flags: input.flags || { ...DEFAULT_FLAGS },
+    shots: { totalNativeShotsDispatched: input.totalNativeShotsDispatched || 0 },
     update: {
       channel: input.updateFeedUrl ? 'custom' : 'none',
       feedUrl: input.updateFeedUrl || null,

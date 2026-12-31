@@ -500,9 +500,10 @@ class Engine:
                     ledger.refuse("ceiling", ceil_reason, time.monotonic())
             if want != prev_level and not self.dry:
                 key = cfg["wager_up_key"] if want > prev_level else cfg["wager_down_key"]
-                for _ in range(abs(want - prev_level)):
-                    await ctl.tap(key)
-                    await asyncio.sleep(0.09)
+                async with ctl._shot_lock:  # no shot in flight: a burst can't bill at the new stake
+                    for _ in range(abs(want - prev_level)):
+                        await ctl.tap(key)
+                        await asyncio.sleep(0.09)
             self.status["wager"] = budget.level
 
         async def scan_env(frame, now):
@@ -537,6 +538,9 @@ class Engine:
                         await ctl.fire_off()
                     await asyncio.sleep(0.10)
                     continue
+                if ctl.firing:
+                    self.log("stuck press released at loop top")
+                    await ctl.fire_off()
                 if not a.focused():
                     await ctl.fire_off()
                     await asyncio.sleep(0.2)
@@ -638,6 +642,12 @@ class Engine:
                             self.status["balance"] = r.value
                             budget.set_balance(r.value, cfg["goal"]["fraction"])
                             ledger.on_confirmed_read(r, prev_acc, model=self.model, now=now)
+                            if prev_acc is not None and not self.dry:
+                                ok_rec, rec_reason = ledger.reconcile(prev_acc, r.value, now)
+                                if not ok_rec:
+                                    self.log(rec_reason)
+                                    await ctl.fire_off()
+                                    ledger.refuse("overfire", rec_reason, now)
                             policy.note(r.value)
                             if policy.halt(r.value):
                                 self.hit_target = True
@@ -653,10 +663,14 @@ class Engine:
                             and not self.dry
                         ):
                             probe_sent = True
-                            await ctl.aim(*cannon)
-                            await ctl.fire_on()
-                            await asyncio.sleep(0.12)
-                            await ctl.fire_off()
+                            probe_ok = await ctl.aim_and_shot(
+                                cannon[0],
+                                cannon[1],
+                                hold_s=float(cfg.get("shot_hold_s", 0.08)),
+                            )
+                            if probe_ok:
+                                self.duty.note_press(now)
+                                ledger.probe(budget.wager(), gun=budget.wager(), now=now)
 
                 gate_ok, gate_stage, gate_reason, gate_info = self.evaluate_fire_gates(
                     tracks, params, now, cfg, prof, budget, aim, ledger, start_bal
@@ -672,38 +686,44 @@ class Engine:
                     await ctl.fire_off()
                 else:
                     lt_ms = gate_info["lt_ms"]
+                    fired_ok = self.dry
                     if not self.dry:
-                        await ctl.aim(pick[0], pick[1], params.get("still_px"))
-                        await ctl.fire_on()
-                    self.duty.fired(now)
-                    gun_val = budget.wager()
-                    dist_px = math.hypot(
-                        pick[2].center[0] - cannon[0],
-                        pick[2].center[1] - cannon[1],
-                    )
-                    ledger.shot(
-                        pick[2],
-                        gun_val,
-                        features(
+                        fired_ok = await ctl.aim_and_shot(
+                            pick[0],
+                            pick[1],
+                            hold_s=float(cfg.get("shot_hold_s", 0.08)),
+                            still_px=params.get("still_px"),
+                        )
+                    if fired_ok:
+                        self.duty.note_press(now)
+                        gun_val = budget.wager()
+                        dist_px = math.hypot(
+                            pick[2].center[0] - cannon[0],
+                            pick[2].center[1] - cannon[1],
+                        )
+                        ledger.shot(
                             pick[2],
-                            W,
-                            H,
-                            cannon,
-                            0.0,
                             gun_val,
-                            self.model.rate(pick[2].cls),
-                            now,
-                        ),
-                        contention_s=lt_ms / 1000.0,
-                        distance_px=dist_px,
-                        gun=gun_val,
-                        payout=aim.value_of(pick[2]),
-                        now=now,
-                    )
+                            features(
+                                pick[2],
+                                W,
+                                H,
+                                cannon,
+                                0.0,
+                                gun_val,
+                                self.model.rate(pick[2].cls),
+                                now,
+                            ),
+                            contention_s=lt_ms / 1000.0,
+                            distance_px=dist_px,
+                            gun=gun_val,
+                            payout=aim.value_of(pick[2]),
+                            now=now,
+                        )
+                    else:
+                        ledger.refuse("input", "press failed", now)
                 if pick and aim.should_abandon(now):
                     aim.current = None
-                if not gate_ok or self.dry:
-                    await ctl.fire_off()
 
                 el = max(now - started, 1e-6)
                 self.status.update(

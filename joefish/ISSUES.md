@@ -45,3 +45,9 @@
 - **Affected Files:** `policy/cusum.py`, `telemetry/history_store.py`, `tools/recursive_tuner.py`
 - **Resolution:** Added unified `ChangeDetector` protocol (`BernoulliCusum`, `GaussianCusum`, `EwmaDetector`), append-only UUID observations + non-destructive corrections, and held-out train/val/test experiment gating.
 
+## ISSUE-025 - Bounded Shot (Over-Firing via Held Button)
+- **Priority:** Critical
+- **Status:** Resolved (`fix/bounded-shot`)
+- **Affected Files:** `joefish/src/controls.py`, `joefish/src/engine.py`, `joefish/src/ledger.py`, `joefish/src/duty.py`, `joefish/src/config_valid.py`, `joefish/config.yaml`
+- **Resolution:** `Controls.aim_and_shot()` makes every shot a bounded press with unconditional release (`finally`) and a hard hold ceiling; the anchor probe is duty/ledger-accounted via `Ledger.probe()`; wager taps serialize on the shot lock; `Duty` counts real presses via `note_press()`; `Ledger.reconcile()` fails closed when confirmed HUD spend exceeds accounted pending wagers. `shot_hold_s` (default 0.08 s) is validated in `(0, 0.5]` and documented in the README key table.
+

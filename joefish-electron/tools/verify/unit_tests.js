@@ -261,6 +261,14 @@ const silentLogger = { warn() {}, error() {} };
     assert.strictEqual(rl.tryAcquire(1001), true);
     assert.strictEqual(rl.tryAcquire(1002), false);
     assert.strictEqual(rl.tryAcquire(2001), true);
+    const fg = new v.FireGuard(120);
+    const v1 = fg.check({ targetId: 42, weapon: 'LASER' }, 1000);
+    assert.strictEqual(v1.ok, true);
+    fg.record(v1);
+    assert.strictEqual(fg.check({ targetId: 42, weapon: 'LASER' }, 1050).ok, false);
+    assert.strictEqual(fg.check({ targetId: 43, weapon: 'LASER' }, 1050).ok, false);
+    assert.strictEqual(fg.check({ targetId: 43, weapon: 'DRILL' }, 1050).ok, true);
+    assert.strictEqual(fg.check({ targetId: 42, weapon: 'LASER' }, 1120).ok, true);
     console.log('OK validation lib');
   }
 

@@ -10,6 +10,7 @@ still_px: 6
 hysteresis: 0.18
 reaction_ms: 90
 stale_ms: 500
+shot_hold_s: 0.08        # bounded press duration per shot (s); one game shot, 60-120ms is enough
 tremor: {sigma_px: 1.4, saccade_p: 0.05}
 budget: {max_level: 10, refill_shots: 30, floor_frac: 0.35, ceiling_frac: 1.0}
 goal: {target: 1000, fraction: 0.07, ratchet: 0.30, deposit: 20,

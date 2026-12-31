@@ -1,5 +1,6 @@
 """Synthetic input controller wrapping an Adapter with tremor and pacing."""
 import asyncio
+import time
 
 KEYS = {
     **{
@@ -10,13 +11,23 @@ KEYS = {
     "-": {"key": "-", "code": "Minus", "windowsVirtualKeyCode": 189},
 }
 
+MAX_HOLD_S = 0.25  # hard ceiling: a single game shot never needs a longer press
+
 
 class Controls:
     def __init__(self, adapter, cfg, tremor):
         self.a, self.cfg, self.tremor = adapter, cfg, tremor
         self.firing, self.last = False, (0.0, 0.0)
+        self._shot_lock = asyncio.Lock()
+        self._in_shot = False
+        self._halt = False
+        self.shots_pressed = 0
+        self.press_failures = 0
 
     async def aim(self, x, y, still_px=None):
+        # Never move the cursor while a shot is mid-press: some cabinets re-fire on move.
+        if self._in_shot:
+            return
         thresh = self.cfg["still_px"] if still_px is None else still_px
         if abs(x - self.last[0]) < thresh and abs(y - self.last[1]) < thresh:
             return
@@ -24,12 +35,48 @@ class Controls:
         self.last = (x, y)
         await self.a.move(x + ox, y + oy, held=self.firing)
 
+    async def aim_and_shot(self, x, y, hold_s=0.08, still_px=None):
+        """Atomically aim, press, hold for exactly `hold_s`, release. Returns True on press.
+
+        This is the ONLY way the bot should fire. It cannot leave the button down:
+        release is unconditional in `finally`, and `fire_off()` from any task
+        aborts a held press via `_halt`.
+        """
+        async with self._shot_lock:
+            ok = False
+            try:
+                self._in_shot = False
+                await self.aim(x, y, still_px)
+                self._in_shot = True
+                self._halt = False
+                await self.a.press(*self.last)
+                self.firing = True
+                ok = True
+                self.shots_pressed += 1
+                end = time.monotonic() + max(0.0, min(float(hold_s), MAX_HOLD_S))
+                while time.monotonic() < end and not self._halt:
+                    await asyncio.sleep(min(0.01, max(0.0, end - time.monotonic())))
+            except Exception:
+                self.press_failures += 1
+                raise
+            finally:
+                if self.firing:
+                    try:
+                        await self.a.release(*self.last)
+                    finally:
+                        self.firing = False
+                self._in_shot = False
+            return ok
+
     async def fire_on(self):
+        """Legacy hold-to-fire. Kept only for costcal/probe callers; prefer aim_and_shot."""
         if not self.firing:
             await self.a.press(*self.last)
             self.firing = True
 
     async def fire_off(self):
+        """Safety release. Sets _halt so an in-flight aim_and_shot exits its hold loop."""
+        self._halt = True
         if self.firing:
             await self.a.release(*self.last)
             self.firing = False
@@ -41,6 +88,7 @@ class Controls:
         await self.a.click(x, y)
 
     async def pace(self, book, rng):
+        # Pace AFTER the release, never while the button is down.
         if rng.random() < book.get("hold_frac"):
             await asyncio.sleep(rng.uniform(0.3, 0.8))
         await asyncio.sleep(max(0.0, 1.0 / max(0.6, book.get("cadence_hz")) - 0.04))

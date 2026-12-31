@@ -94,6 +94,7 @@ let tray = null;
 let heartbeatTimer = null;
 let bridgeKeepaliveTimer = null;
 let lastFireAt = 0;
+const fireGuard = new validation.FireGuard(120);
 const engineStepLimiter = new validation.RateLimiter(10, 1000);
 
 let lastPickedSource = {
@@ -361,6 +362,7 @@ function collectDiagnostics() {
     hotkeyConflicts: hotkeyManager.getConflicts(),
     hotkeyHistory: hotkeyManager.getHistory(),
     flags: featureFlags,
+    totalNativeShotsDispatched,
     updateFeedUrl: featureFlags.updateFeedUrl || '',
     homeDir: os.homedir(),
   });
@@ -977,6 +979,15 @@ app.whenReady().then(() => {
     crashReporter.start({ uploadToServer: false, compress: true });
   } catch {}
   mainLogger.info('app-ready', { version: app.getVersion(), flags: featureFlags });
+  try {
+    const bridgeExe = resolveBridgeExecutable();
+    if (bridgeExe) {
+      const h = sha256FileSync(bridgeExe);
+      if (h && h.toUpperCase() !== '2D0F32C7E40108D89833D0463A9A2DFCE900FF7EEB54E4BE6638C86642CB2B00') {
+        mainLogger.warn('bridge-hash-mismatch', { expected: '2D0F32C7...', actual: h });
+      }
+    }
+  } catch {}
   savedAutoSource = loadLastSource();
   if (savedAutoSource) {
     lastPickedSource = {
@@ -1039,10 +1050,14 @@ app.whenReady().then(() => {
 
   handleApp('desktop:fire-shot', async (_event, payload = {}) => {
     payload = sanitizeShotPayload(payload, { normX: 0.5, normY: 0.45, dwellMs: 28, jitterPx: 2.0, mode: 'HOLD_TRACK' });
-    const fireNow = Date.now();
-    if (fireNow - lastFireAt < 25) return { ok: false, error: 'FIRE_RATE_LIMITED', totalNativeShotsDispatched };
-    lastFireAt = fireNow;
-    mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'fire-shot' });
+    const verdict = fireGuard.check({
+      targetId: payload.targetId ?? payload.target_id ?? null,
+      weapon: payload.weaponId || payload.weapon || 'default',
+    });
+    if (!verdict.ok) return { ok: false, error: verdict.error, totalNativeShotsDispatched };
+    fireGuard.record(verdict);
+    lastFireAt = verdict.now;
+    mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'fire-shot', targetId: verdict.tid, weapon: verdict.wpn });
     const res = await bridgeClient.send({
       cmd: 'fire',
       hwnd: lastPickedSource.hwnd || 0,
@@ -1067,15 +1082,24 @@ app.whenReady().then(() => {
     if (res && res.ok) {
       totalNativeShotsDispatched += 1;
     }
+    // Bounded press: always release after a fire IPC so the button can never
+    // stay held between ticks (per-IPC-shot accounting stays truthful).
+    try {
+      await bridgeClient.send({ cmd: 'release' }, 500);
+    } catch {}
     return { ...res, totalNativeShotsDispatched };
   });
 
   handleApp('desktop:test-shot', async (_event, payload = {}) => {
     payload = sanitizeShotPayload(payload, { normX: 0.5, normY: 0.44, dwellMs: 30, jitterPx: 0, mode: 'CURSOR_PRESERVE' });
-    const testNow = Date.now();
-    if (testNow - lastFireAt < 25) return { ok: false, error: 'FIRE_RATE_LIMITED', totalNativeShotsDispatched };
-    lastFireAt = testNow;
-    mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'test-shot' });
+    const verdict = fireGuard.check({
+      targetId: payload.targetId ?? payload.target_id ?? null,
+      weapon: payload.weaponId || payload.weapon || 'default',
+    });
+    if (!verdict.ok) return { ok: false, error: verdict.error, totalNativeShotsDispatched };
+    fireGuard.record(verdict);
+    lastFireAt = verdict.now;
+    mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'test-shot', targetId: verdict.tid, weapon: verdict.wpn });
     const safeTapMode =
       payload.mode === 'HOLD_TRACK' || payload.mode === 'CUSUM_RULES_AUTO'
         ? 'CURSOR_PRESERVE'
@@ -1104,6 +1128,11 @@ app.whenReady().then(() => {
     if (res && res.ok) {
       totalNativeShotsDispatched += 1;
     }
+    // Bounded press: always release after a fire IPC so the button can never
+    // stay held between ticks (per-IPC-shot accounting stays truthful).
+    try {
+      await bridgeClient.send({ cmd: 'release' }, 500);
+    } catch {}
     return { ...res, totalNativeShotsDispatched };
   });
 

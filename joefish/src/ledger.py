@@ -12,6 +12,8 @@ class Ledger:
         self.by_class, self.pending = {}, {}
         self.refusals = []
         self.shots_log = []
+        self.unaccounted_spend = 0.0
+        self.overfire_events = 0
 
     def refuse(self, stage, reason, now=None):
         msg = str(reason or "").strip()
@@ -69,6 +71,46 @@ class Ledger:
         }
         self.shots_log.append(row)
         return row
+
+    def probe(self, wager, gun=0.0, now=None):
+        """Record the anchor probe: a real, paid shot with no target.
+
+        Counted in `n` and `wagered` so RTP stays honest, but it never enters
+        `self.pending` and can never resolve as a kill.
+        """
+        self.n += 1
+        self.wagered += float(wager)
+        row = {
+            "id": int(self.n),
+            "track_id": None,
+            "cls": "probe",
+            "wager": float(wager),
+            "gun": float(gun if gun else wager),
+            "payout": 0.0,
+            "contention_s": 0.0,
+            "distance_px": 0.0,
+            "x": None,
+            "ts": float(time.monotonic() if now is None else now),
+            "outcome": "probe",
+            "return_amount": 0.0,
+        }
+        self.shots_log.append(row)
+        rec = self.by_class.setdefault("probe", {"shots": 0, "kills": 0})
+        rec["shots"] += 1
+        return row
+
+    def pending_wager(self):
+        return sum(float(p.get("wager", 0.0)) for p in self.pending.values())
+
+    def reconcile(self, balance_before, balance_after, now=None):
+        """Fail closed if HUD spend exceeds accounted pending wagers (over-fire)."""
+        delta = float(balance_before) - float(balance_after)
+        expected = float(self.pending_wager())
+        if expected > 0 and delta > expected * 1.5 + 1e-6:
+            self.unaccounted_spend += delta - expected
+            self.overfire_events += 1
+            return False, f"OVERFIRE delta={delta:.2f} expected={expected:.2f}"
+        return True, "ok"
 
     def on_confirmed_read(self, read, prev_accepted, model=None, now=None):
         if not getattr(read, "confirmed", False) or prev_accepted is None:
@@ -162,6 +204,8 @@ class Ledger:
             "modeled": self.modeled,
             "z": round(self.z(), 2),
             "refusals": len(self.refusals),
+            "unaccounted_spend": round(self.unaccounted_spend, 2),
+            "overfire_events": int(self.overfire_events),
             "provenance": "measured",
         }
 
