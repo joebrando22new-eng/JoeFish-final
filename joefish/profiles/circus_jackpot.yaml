@@ -4,25 +4,63 @@ adapter: browser
 title: Circus Jackpot Shoot and Win
 archetype: jackpot
 values_file: golden_toad
-# Measured on direct game URL at fixed 768x1024 viewport (full HUD visible).
-# Coords are initial estimates from that capture; refine with a calibration pass.
-rect: [0, 0, 768, 1024]
-cannon_anchor: [190, 480]
+rect:
+- 0
+- 0
+- 1366
+- 768
+cannon_anchor:
+- 683
+- 700
 foreign_cannons:
-  tr: [560, 480]
+  tr:
+  - 1180
+  - 700
 bullet_speed_px_s: 2200
 hud_fields:
-  balance: [8, 542, 120, 36]
-  wager: [150, 540, 60, 36]
+  balance:
+  - 30
+  - 700
+  - 160
+  - 45
+  wager:
+  - 600
+  - 700
+  - 90
+  - 45
 hud_foreign: {}
-jackpot_rect: [330, 10, 190, 60]
+jackpot_rect:
+- 560
+- 10
+- 240
+- 55
 legend_rects: {}
-banner_rect: [150, 380, 460, 60]
-wager_minus: [128, 553]
-wager_plus: [208, 553]
-skill_point: [385, 540]
+banner_rect:
+- 280
+- 300
+- 800
+- 50
+wager_minus:
+- 560
+- 720
+wager_plus:
+- 700
+- 720
+skill_point:
+- 820
+- 720
 value_radius: 60
-wager_ladder: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+wager_ladder:
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+- 10
 wager_default_level: 1
 cost_per_level: null
 cost_provenance: inferred
@@ -31,17 +69,57 @@ modeled_rtp: 0.95
 limits_source: capture
 provenance: inferred
 values:
-  small_fish: {value: 2, shots_est: 1, provenance: inferred}
-  blue_fish: {value: 10, shots_est: 2, provenance: inferred}
-  puffer_bubble: {value: 20, shots_est: 3, provenance: inferred}
-  turtle: {value: 30, shots_est: 5, provenance: inferred}
-  octopus: {value: 40, shots_est: 7, provenance: inferred}
-  golden_hammerhead: {value: 40, shots_est: 7, provenance: inferred}
-  vortex_fish: {value: 100, shots_est: 12, provenance: inferred}
-  giant_point_fish: {value: 100, shots_est: 12, provenance: inferred}
-  golden_koi: {value: 80, shots_est: 10, provenance: inferred}
-  golden_manta: {value: 100, shots_est: 14, provenance: inferred}
-  silver_dragon: {value: 150, shots_est: 18, provenance: inferred}
-  golden_dragon: {value: 200, shots_est: 20, provenance: inferred}
-  toad_statue: {value: 300, shots_est: 22, provenance: inferred}
+  small_fish:
+    value: 2
+    shots_est: 1
+    provenance: inferred
+  blue_fish:
+    value: 10
+    shots_est: 2
+    provenance: inferred
+  puffer_bubble:
+    value: 20
+    shots_est: 3
+    provenance: inferred
+  turtle:
+    value: 30
+    shots_est: 5
+    provenance: inferred
+  octopus:
+    value: 40
+    shots_est: 7
+    provenance: inferred
+  golden_hammerhead:
+    value: 40
+    shots_est: 7
+    provenance: inferred
+  vortex_fish:
+    value: 100
+    shots_est: 12
+    provenance: inferred
+  giant_point_fish:
+    value: 100
+    shots_est: 12
+    provenance: inferred
+  golden_koi:
+    value: 80
+    shots_est: 10
+    provenance: inferred
+  golden_manta:
+    value: 100
+    shots_est: 14
+    provenance: inferred
+  silver_dragon:
+    value: 150
+    shots_est: 18
+    provenance: inferred
+  golden_dragon:
+    value: 200
+    shots_est: 20
+    provenance: inferred
+  toad_statue:
+    value: 300
+    shots_est: 22
+    provenance: inferred
 classes: []
+url: https://game.casinofreak.com/?game=Circus%20Jackpot%20Shoot%20and%20Win
