@@ -39,6 +39,28 @@ def test_exact_spend_passes():
     assert led.reconcile(100.0, 98.0)[0]
 
 
+def test_unattributed_false_high_read_retains_window():
+    # Finding 7: a too-high read (negative delta) that resolves nothing must
+    # not erase the spend window - the over-fire evidence must survive it.
+    led = _led()
+    led.shot(_track(), 1.0, 0.0)
+    ok, reason = led.reconcile(100.0, 110.0, resolved=False)
+    assert ok and "retained" in reason
+    assert led.unreconciled_wager() == 1.0
+    # The retained window still catches the real spend on the next read.
+    ok2, reason2 = led.reconcile(110.0, 95.0, resolved=False)
+    assert not ok2 and "OVERFIRE" in reason2
+    assert led.overfire_events == 1
+
+
+def test_resolved_read_consumes_window_even_on_gain():
+    # An attributable win (balance up, pending matched) consumes normally.
+    led = _led()
+    led.shot(_track(), 1.0, 0.0)
+    ok, _ = led.reconcile(100.0, 110.0, resolved=True)
+    assert ok and led.unreconciled_wager() == 0.0
+
+
 def test_probe_counts_as_spend():
     led = _led()
     led.probe(3.0)

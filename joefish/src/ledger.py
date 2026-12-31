@@ -110,17 +110,24 @@ class Ledger:
         """Wagers fired since the last confirmed balance read (the spend window)."""
         return sum(self._since_read)
 
-    def reconcile(self, balance_before, balance_after, now=None):
+    def reconcile(self, balance_before, balance_after, now=None, *, resolved=True):
         """Fail closed if HUD spend exceeds the wagers fired since the last read.
 
         Uses the per-window list, not the cumulative `pending` map: a pending
         entry only leaves when its fish resolves, so one long-lived fish would
-        inflate `expected` indefinitely and mask a real over-fire. The window is
-        consumed on every reconcile, hit or miss.
+        inflate `expected` indefinitely and mask a real over-fire.
+
+        The window is consumed only when the read is attributable: an
+        unresolved read with delta <= 0 (balance flat or up, e.g. a false-high
+        OCR digit) must not clear it, or the evidence of an over-fire in that
+        window is silently erased. Unattributed spend within tolerance still
+        consumes the window; unattributed excess still trips the flag.
         """
         delta = float(balance_before) - float(balance_after)
         expected = float(self.unreconciled_wager())
         window = len(self._since_read)
+        if not resolved and delta <= 0:
+            return True, "unattributed read; spend window retained"
         self._since_read.clear()
         if expected > 0 and delta > expected * 1.5 + 1e-6:
             self.unaccounted_spend += delta - expected

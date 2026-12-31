@@ -768,7 +768,7 @@ class Engine:
                             if _resolved:
                                 self.table_state.note_shot(True)
                             if prev_acc is not None and not self.dry:
-                                ok_rec, rec_reason = ledger.reconcile(prev_acc, r.value, now)
+                                ok_rec, rec_reason = ledger.reconcile(prev_acc, r.value, now, resolved=_resolved)
                                 if not ok_rec:
                                     # Over-fire is a bankroll event, not a warning:
                                     # release, refuse, latch, and stop the session.
