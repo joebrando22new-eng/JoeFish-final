@@ -133,5 +133,10 @@ asset (certificate, upstream sources, native source, hosting, git remote).
   thin-window carry-over on both sides, odds-space payload bounds, stalled
   attribution ageing; per-knob A/B (`--knob` mode) also inconclusive
   (theta p=0.61, fresh_pk p=1.0, cost_cap_frac p=0.18) - tuning stays off
+- [done] ISSUE-033: field-memory veto wired (known-bad bucket demotes PLAY to
+  THROTTLE; net-ROI shrinkage in both `fieldmem` copies so sub-1.0 multipliers
+  are reachable; finally-block persist), `inert` A/B verdict (`fresh_pk`
+  0/0/24 re-verified inert), `scripts/verify_all.sh` with pytest-asyncio hard
+  gate, weekly scheduled `tuner-ab.yml`, `docs/LIVE-CHECK-auto-field.md`
 - [done] Apply scripts kept at repo-root `scripts/apply_field_learning.sh`
   and `scripts/apply_field_ui_ab.sh` (idempotent, guarded)

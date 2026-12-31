@@ -1,0 +1,50 @@
+name: tuner-ab
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"      # Mondays 04:00 UTC
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "paired seeds"
+        default: "24"
+
+permissions:
+  contents: read
+
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: selfcheck (arms must be deterministic)
+        working-directory: joefish-electron
+        run: python tools/verify/tuner_ab.py --selfcheck --ticks 1500
+      - name: per-knob sweep
+        working-directory: joefish-electron
+        env:
+          SEEDS: ${{ github.event.inputs.seeds || '24' }}
+        run: |
+          set -uo pipefail
+          fail=0
+          for k in theta fresh_pk cost_cap_frac cold_ticks rearm; do
+            echo "::group::$k"
+            out="$(python tools/verify/tuner_ab.py --seeds "$SEEDS" --ticks 1500 --knob "$k" --json "ab-$k.json" 2>&1)" || true
+            printf '%s\n' "$out"
+            echo "::endgroup::"
+            v="$(printf '%s' "$out" | sed -n 's/^verdict: //p')"
+            [[ "$v" == "harmful" ]] && fail=1
+            [[ "$v" == "inert" ]] && echo "::warning::$k is inert in this harness - needs a boss-heavy detector to judge"
+            [[ "$v" == "adopt" ]] && echo "::notice::$k improves - consider enabling self_tune"
+          done
+          exit "$fail"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tuner-ab-results
+          path: joefish-electron/ab-*.json
+          if-no-files-found: ignore

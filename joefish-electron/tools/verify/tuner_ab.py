@@ -167,14 +167,27 @@ def main():
     wins = sum(1 for d in deltas if d > 0)
     losses = sum(1 for d in deltas if d < 0)
     ties = len(deltas) - wins - losses
+    # A knob that never moves the outcome is inert, not inconclusive: it cannot
+    # be judged by a sign test and should not read as "nearly significant".
+    inert = len(deltas) > 0 and (wins + losses) <= max(1, len(deltas) // 10)
     mean = statistics.fmean(deltas) if deltas else 0.0
     p = sign_p(wins, losses)
-    verdict = "adopt" if (p < 0.10 and mean > 0) else ("harmful" if (p < 0.10 and mean < 0) else "inconclusive")
+    if inert:
+        verdict = "inert"
+    elif p < 0.10 and mean > 0:
+        verdict = "adopt"
+    elif p < 0.10 and mean < 0:
+        verdict = "harmful"
+    else:
+        verdict = "inconclusive"
 
     print("\n== summary ==")
     print(f"pairs {len(deltas)}  mean {mean:+.2f}  median {statistics.median(deltas):+.2f}")
     print(f"win/loss/tie {wins}/{losses}/{ties}  sign test p={p:.4f}")
     print(f"verdict: {verdict}")
+    if inert:
+        print("  inert: this knob never altered a single outcome - judge it on a"
+              " boss-heavy detector before tuning it")
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
