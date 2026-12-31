@@ -29,3 +29,5 @@ python -m harness.app_gui
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`ENTRYPOINTS.md`](ENTRYPOINTS.md) · [`DEPENDENCIES.md`](DEPENDENCIES.md) · [`DUPLICATES.md`](DUPLICATES.md) · [`FEATURE_MATRIX.md`](FEATURE_MATRIX.md)
 - [`BASELINE_TEST_REPORT.md`](BASELINE_TEST_REPORT.md) · [`STATISTICAL_VALIDATION.md`](STATISTICAL_VALIDATION.md)
 - [`FINAL_AUDIT.md`](FINAL_AUDIT.md) · [`RELEASE_NOTES.md`](RELEASE_NOTES.md) · [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md)
+
+> Joe-Fi-h-2.0 is archived; this repository (JoeFish-final) is the only active tree.
