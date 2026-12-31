@@ -136,11 +136,11 @@ def test_bucket_decay_expires_to_neutral():
 
 
 def test_losing_bucket_mult_below_veto():
-    # Net-ROI shrinkage: a bucket that returns nothing on 60 wagered must read
+    # Net-ROI shrinkage: a bucket that returns nothing on 160 wagered must read
     # as known-bad (mult < 0.85), not neutral. Gross-ratio math could not.
     m = FieldMemory()
     k = "s1d0b0:armed"
-    for _ in range(60):
+    for _ in range(160):
         m.note(k, 1.0, 0.0)
     assert m.known(k)
     assert m.mult(k) < 0.85

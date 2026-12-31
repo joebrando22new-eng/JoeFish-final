@@ -90,7 +90,7 @@ def test_roi_drifts_to_prior():
 
 def test_note_restamps():
     m = FieldMemory()
-    _bad(m, now=0.0, n=30)
+    _bad(m, now=0.0, n=130)
     assert not m.known(K, now=fieldmem.HALF_LIFE_S * 4)
     m.note(K, 1.0, 2.0, now=fieldmem.HALF_LIFE_S * 4)
     assert m.known(K, now=fieldmem.HALF_LIFE_S * 4)
@@ -135,6 +135,14 @@ def test_roundtrip_preserves_ts(tmp_path):
     m.note(K, 2.0, 4.0, now=1234.0)
     m.save()
     assert FieldMemory(p).buckets[K]["ts"] == 1234.0
+
+
+def test_rec_defaults_ts_to_now():
+    # A bucket created in memory must not read as epoch-0 (fully decayed).
+    import time
+    m = FieldMemory()
+    rec = m._rec(K)
+    assert rec["ts"] > 0 and abs(rec["ts"] - time.time()) < 5
 
 
 def test_good_bucket_boosts():

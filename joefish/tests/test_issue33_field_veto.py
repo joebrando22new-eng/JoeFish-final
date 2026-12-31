@@ -45,8 +45,8 @@ def test_unknown_bucket_is_neutral_not_vetoed():
 def test_known_bad_bucket_actually_vetoes():
     m = FieldMemory()
     k = state_key(seats=2, density=4, jackpot_ratio=1.0, regime="play")
-    for _ in range(60):
-        m.note(k, 1.0, 0.0)          # 60 wagered, nothing returned: ROI -1 shrunk
+    for _ in range(160):
+        m.note(k, 1.0, 0.0)          # 160 wagered, nothing returned: ROI -1 shrunk
     assert m.known(k)
     assert m.mult(k) < engine_mod.FIELD_VETO
     assert engine_mod.apply_field_veto(_td(), m.mult(k)).action == "THROTTLE"

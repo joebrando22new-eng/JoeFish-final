@@ -12,7 +12,7 @@ from pathlib import Path
 
 PRIOR_WAGER = 40.0
 PRIOR_ROI = 0.0
-MIN_WAGER = 25.0
+MIN_WAGER = 100.0    # below this a bucket is "unknown" (see bot fieldmem)
 HALF_LIFE_S = 6 * 3600.0   # bucket weight halves every 6h of wall clock
 
 
@@ -53,7 +53,7 @@ class FieldMemory:
 
     def _rec(self, key):
         return self.buckets.setdefault(
-            key, {"n": 0, "wagered": 0.0, "returned": 0.0, "ts": 0.0}
+            key, {"n": 0, "wagered": 0.0, "returned": 0.0, "ts": time.time()}
         )
 
     def note(self, key, wager, returned, now=None):
@@ -127,7 +127,7 @@ class FieldMemory:
                     "n": int(v.get("n", 0)),
                     "wagered": float(v.get("wagered", 0.0)),
                     "returned": float(v.get("returned", 0.0)),
-                    "ts": float(v.get("ts") or time.time()),
+                    "ts": float(v["ts"]) if v.get("ts") is not None else time.time(),
                 }
             except (TypeError, ValueError):
                 continue

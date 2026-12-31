@@ -33,7 +33,7 @@ For 60 s dry, confirm on the panel (`ctrl+shift+F`):
 
 - [ ] balance ticks upward/downward with real play, not stuck at one value
 - [ ] no `read` refusals with `segments`/`low margin` in bulk
-- [ ] `field roi` appears in the table reasons only after ~25 wagered in a bucket
+- [ ] `field roi` appears in the table reasons only after ~100 wagered in a bucket
 
 ## 3. Accounting, live
 
@@ -51,7 +51,7 @@ geometry or `shot_hold_s` is wrong, not the gates.
 ## 4. Memory and veto
 
 - [ ] buckets accumulate: `fields/<slug>.json` grows in `n` and `wagered`
-- [ ] a bucket reaches known (wagered ≥ 25) within ~30 min
+- [ ] a bucket reaches known (wagered ≥ 100) within ~30 min
 - [ ] **field veto** tile stays under 10% (grey); amber 10–25% means a live
   bucket is genuinely bad; red above 25% means it is stale or over-fitted —
   stop and let decay clear it, or raise `MIN_WAGER`
@@ -76,7 +76,7 @@ Expected on this tree: pytest-asyncio gate PASS (dependency declared in
 Two honest caveats: `fresh_pk` can only be measured on ticks with a boss in the
 tank, so a boss-heavy detector is the real fix and the inert verdict is a flag
 to build one, not a conclusion that the knob is useless. And the veto now reads
-a file that grows monotonically — with `MIN_WAGER = 25` a single unlucky
-30-wager bucket can suppress PLAY for a long stretch, which is why the
+a file that grows monotonically — with `MIN_WAGER = 100` a single unlucky
+stretch can suppress PLAY for a long stretch, which is why the
 checklist has you watch the veto rate rather than assume it. (Attribution under
 the pre-veto action lets such a bucket rehabilitate over time, but slowly.)

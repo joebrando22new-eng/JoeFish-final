@@ -25,4 +25,4 @@ burst_ms: 250
 freshness_ms: 1500
 allow_unprofiled: false
 auto_field: false        # OCR negative-control check of the geometry before adopting it
-self_tune: false         # 1+1 evolution over ev_floor/min_gap/max_per_sec/hysteresis/still_px
+self_tune: false         # experimental 1+1 evolution (ev_floor/min_gap/max_per_sec/hysteresis/still_px); keep off unless tuner_ab clears p<0.10

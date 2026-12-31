@@ -138,6 +138,10 @@ asset (certificate, upstream sources, native source, hosting, git remote).
   are reachable; finally-block persist), `inert` A/B verdict (`fresh_pk`
   0/0/24 re-verified inert), `scripts/verify_all.sh` with pytest-asyncio hard
   gate, weekly scheduled `tuner-ab.yml`, `docs/LIVE-CHECK-auto-field.md`
+- [done] ISSUE-039: reconcile retains the spend window on unattributed
+  false-high reads (OCR-masking hole closed), `MIN_WAGER` 25 → 100 in both
+  fieldmem copies (single events no longer flip buckets), consistent `ts`
+  defaults; G assessed already-handled via the boost throttle bypass
 - [done] ISSUE-038: live session run sheet (`docs/LIVE-SESSION-RUN-SHEET.md`)
   with hard stop conditions and corrected rollback ladder; panel F8 panic
   wired (`POST /api/panic`, release-before-stop) + `firing` flag in
