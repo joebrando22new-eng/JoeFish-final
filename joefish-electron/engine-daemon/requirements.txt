@@ -1,3 +1,4 @@
 # Build/test-only dependencies. The daemon runtime itself is stdlib-only.
 PyInstaller==6.22.3
 pytest==9.2.0
+hypothesis

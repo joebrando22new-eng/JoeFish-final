@@ -147,5 +147,12 @@ asset (certificate, upstream sources, native source, hosting, git remote).
   `fieldmem` copies) - age pulls ROI to the prior, expired buckets return to
   neutral, legacy files stamp at load; veto-rate tile thresholds are now
   decay-aware
+- [done] ISSUE-036: field boost - known-good bucket (`mult > 1.15`) tightens
+  pacing by `FIELD_BOOST = 1.4` (clamped pace multiplier) and skips the table
+  throttle; magnitude still needs a live dry run to validate
+- [done] ISSUE-037: coverage gates - overfire window-consumption pins,
+  hypothesis `_eval` properties (bet-neutrality/monotonicity/positivity),
+  scoped `mypy.ini` (clean), weekly mutmut CI, `SECURITY.md`,
+  `scripts/apply_coverage_gates.sh`
 - [done] Apply scripts kept at repo-root `scripts/apply_field_learning.sh`
   and `scripts/apply_field_ui_ab.sh` (idempotent, guarded)

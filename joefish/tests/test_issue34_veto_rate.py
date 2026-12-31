@@ -107,3 +107,38 @@ def test_legacy_bucket_without_ts_ageing(tmp_path):
     assert ts0 > 0
     assert m.known(K, now=ts0)
     assert not m.known(K, now=ts0 + fieldmem.HALF_LIFE_S * 6)
+
+
+def test_epoch_zero_stamp_ages():
+    # Regression: a falsy-ts check would freeze ts=0.0 forever.
+    m = FieldMemory()
+    _bad(m, now=0.0)
+    assert m.known(K, now=0.0)
+    assert not m.known(K, now=fieldmem.HALF_LIFE_S * 6)
+
+
+def test_ts_none_is_unstamped():
+    m = FieldMemory()
+    m.buckets[K] = {"n": 5, "wagered": 200.0, "returned": 50.0, "ts": None}
+    assert m.known(K, now=fieldmem.HALF_LIFE_S * 99)
+
+
+def test_roi_is_bounded_below_by_minus_one():
+    m = FieldMemory()
+    _bad(m, now=0.0, n=2000)
+    assert m.roi(K, now=0.0) > -1.0
+
+
+def test_roundtrip_preserves_ts(tmp_path):
+    p = tmp_path / "f.json"
+    m = FieldMemory(p)
+    m.note(K, 2.0, 4.0, now=1234.0)
+    m.save()
+    assert FieldMemory(p).buckets[K]["ts"] == 1234.0
+
+
+def test_good_bucket_boosts():
+    m = FieldMemory()
+    for _ in range(200):
+        m.note(K, 1.0, 2.0, now=0.0)
+    assert m.mult(K, now=0.0) > 1.15

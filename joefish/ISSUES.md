@@ -105,3 +105,15 @@
 - **Affected Files:** `joefish/src/fieldmem.py`, `joefish-electron/engine-daemon/src/engine/fieldmem.py`, `joefish/tests/test_issue34_veto_rate.py`, `joefish-electron/engine-daemon/tests/test_field_learning.py`
 - **Resolution:** Each bucket carries a wall-clock `ts` (stamped on `note()`, preserved on save; pre-decay files load with `ts` = load time). `roi()`/`known()`/`mult()` decay both sides by `0.5 ** (age / HALF_LIFE_S)` with `HALF_LIFE_S = 6h`, so age alone pulls a bucket to the break-even prior, expiry returns `mult` to neutral 1.0, and a fresh note re-stamps the whole bucket. The freshness guard is `ts is None` (0.0 is a legitimate epoch stamp and must age). Tests re-based on net-ROI semantics: fresh bad bucket vetoes, expiry, neutral return, ROI drift to prior, re-stamp, legacy load ageing - on both copies.
 
+## ISSUE-036 - Field Boost (Known-Good Bucket Pacing)
+- **Priority:** Medium
+- **Status:** Resolved
+- **Affected Files:** `joefish/src/engine.py`, `joefish/src/controls.py`, `joefish/tests/test_issue36_boost.py`
+- **Resolution:** `FIELD_BOOST = 1.4` applies while the pre-decision bucket multiplier exceeds `FIELD_BOOST_MIN = 1.15` (which implies a known bucket): `Controls.pace(book, rng, mult)` shortens the cadence sleep by the clamped multiplier ([0.5, 2.0], hold pause unscaled) and the table THROTTLE skip is bypassed. Note the originating status claimed boost had landed earlier - it had not (`FIELD_BOOST` and the pace multiplier did not exist); implemented here with tests pinning the constant range, the shortened sleep, and clamp behaviour. Whether x1.4 is the right magnitude still needs a live dry run; the A/B sim has no wall clock and cannot measure it.
+
+## ISSUE-037 - Coverage Gates: Overfire Pins, Eval Properties, mypy, Mutation CI
+- **Priority:** Medium
+- **Status:** Resolved
+- **Affected Files:** `joefish/tests/test_issue37_overfire.py`, `joefish/tests/test_issue34_veto_rate.py`, `joefish-electron/engine-daemon/tests/test_eval_properties.py`, `joefish-electron/engine-daemon/requirements.txt`, `SECURITY.md`, `mypy.ini`, `.github/workflows/mutation.yml`, `scripts/apply_coverage_gates.sh`
+- **Resolution:** Overfire tests pin the consumed spend window (fails closed once with OVERFIRE + counts, next read passes, probes count as spend). Decay extras appended to Issue-34 tests (epoch-0 ageing regression, ts=None unstamped, ROI bounded below by -1, ts round-trip, good-bucket boost). Daemon `_eval` properties via hypothesis (bet-neutral ratio to 1e-9, p_kill monotone, cost > 0, volley >= 1; hypothesis added to daemon test requirements, per-example temp dirs instead of the tmp_path fixture). `mypy.ini` scopes the four money modules - clean on first run. Weekly mutation workflow runs mutmut over `rules_engine.py`. `SECURITY.md` added (hash-pin path corrected to `joefish-electron/tools/bin/tool-hashes.json`). Numbering note: the originating paste numbered these 35-38 against its own series; mapped here to 036/037 to follow this file's sequence.
+
