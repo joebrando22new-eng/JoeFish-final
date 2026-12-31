@@ -34,7 +34,7 @@ PRISTINE_SHA256 = {
 # deliberately (and will fail --check until app/dist is regenerated + re-pinned).
 EXPECTED_OUTPUT_SHA256 = {
     HTML_OUT.name: "c4528f6fa713c2c25bab2ccb7b3e7804240f081b2e55db03b15eacf0593cb8b2",
-    JS_OUT.name: "83b55c60400d4af28d7735664e1219e1ce1b1ba5544b8e42a074afc1d283dd72",
+    JS_OUT.name: "c4826daede3065f8d44f3de6d610de0b0d5d4c336f963660ef56ae408b2fb0b2",
 }
 
 
@@ -217,6 +217,11 @@ def build_outputs() -> tuple[bytes, bytes]:
         (
             "Le.fireWin32Shot({normX:_t.normX",
             "Le.fireWin32Shot({targetId:x.id,weaponId:wEff,normX:_t.normX",
+        ),
+        # 31. getDisplayMedia: drop displaySurface:"browser" (invalid under our setDisplayMediaRequestHandler)
+        (
+            'getDisplayMedia({video:{displaySurface:"browser",frameRate:{ideal:60}},audio:!1})',
+            'getDisplayMedia({video:{frameRate:{ideal:30}},audio:!1})',
         ),
     ]
     s_new = apply_replacements(s, js_repls, "bundle")
