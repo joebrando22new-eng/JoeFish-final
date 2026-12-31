@@ -89,8 +89,11 @@ class Controls:
     async def click(self, x, y):
         await self.a.click(x, y)
 
-    async def pace(self, book, rng):
-        # Pace AFTER the release, never while the button is down.
+    async def pace(self, book, rng, mult=1.0):
+        # Pace AFTER the release, never while the button is down. mult is the
+        # field-memory boost (known-good bucket): it shortens the cadence
+        # sleep only, clamped to [0.5, 2.0] so no caller can stall or spin.
+        mult = max(0.5, min(2.0, float(mult)))
         if rng.random() < book.get("hold_frac"):
             await asyncio.sleep(rng.uniform(0.3, 0.8))
-        await asyncio.sleep(max(0.0, 1.0 / max(0.6, book.get("cadence_hz")) - 0.04))
+        await asyncio.sleep(max(0.0, 1.0 / max(0.6, book.get("cadence_hz")) - 0.04) / mult)

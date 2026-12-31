@@ -81,6 +81,8 @@ def bundled_geometry():
 
 TUNE_MIN_WAGER = 5.0   # below this a tune window is too thin to score
 FIELD_VETO = 0.85      # known-bad bucket ROI multiplier below which PLAY is demoted
+FIELD_BOOST = 1.4      # pace multiplier while the bucket is known-good
+FIELD_BOOST_MIN = 1.15  # bucket multiplier above which the boost applies
 
 
 def apply_field_veto(td, mult):
@@ -873,6 +875,7 @@ class Engine:
                     self.status["table"] = td.action
                     self.status["note"] = "field veto: known-bad conditions"
                 self._veto_hist.append(1 if _vetoed else 0)
+                _boost_active = _fm > FIELD_BOOST_MIN
                 if td.action == "LEAVE":
                     if not self._leave_logged:
                         self.log("table leave: " + ",".join(td.reasons))
@@ -928,6 +931,7 @@ class Engine:
                     _pace_est = 1.0 / max(0.6, self.book.get("cadence_hz") or 0.6) + 0.5
                     throttle_skip = (
                         td.action == "THROTTLE"
+                        and not _boost_active
                         and (self._fire_seq % 2 == 0)
                         and _fresh_age + _pace_est < float(cfg["freshness_ms"]) / 1000.0
                     )
@@ -1005,7 +1009,7 @@ class Engine:
                     veto=sum(self._veto_hist),
                     veto_rate=round(veto_rate(self._veto_hist), 3),
                 )
-                await ctl.pace(self.book, random)
+                await ctl.pace(self.book, random, FIELD_BOOST if _boost_active else 1.0)
         finally:
             if task and not task.done():
                 task.cancel()
