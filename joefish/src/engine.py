@@ -641,6 +641,10 @@ class Engine:
                                 break
                         else:
                             ledger.refuse("read", r_reason, now)
+                        if self.exam.state == "Anchored" and self.exam.last_accepted is not None:
+                            # A stale hard-refusal can strand the exam in Anchored
+                            # with no fresh delta; allow one re-probe to re-arm.
+                            probe_sent = False
                         if (
                             self.exam.state == "Anchored"
                             and self.exam.last_accepted is not None
@@ -697,7 +701,19 @@ class Engine:
                     await ctl.fire_off()
                 else:
                     lt_ms = gate_info["lt_ms"]
-                    pending_skip = pick[2].id in ledger.pending
+                    # Skip only while a previous shot at this fish is still in
+                    # flight (~1s): longer would deadlock on fish that never
+                    # resolve (pending clears on hit/leave, which can lag).
+                    _pend_ts = None
+                    for _row in reversed(ledger.shots_log):
+                        if _row.get("track_id") == pick[2].id and _row.get("outcome") == "pending":
+                            _pend_ts = _row.get("ts")
+                            break
+                    pending_skip = (
+                        pick[2].id in ledger.pending
+                        and _pend_ts is not None
+                        and (now - float(_pend_ts)) < 1.0
+                    )
                     wager_cap_hit = False
                     if pending_skip:
                         ledger.refuse("pending", "unresolved fish", now)
@@ -713,10 +729,11 @@ class Engine:
                     # Never skip when the exam's last confirmed read is ageing
                     # out: a skipped shot means no balance change, no fresh read.
                     _fresh_age = (now - self.exam.last_confirmed_ts) if self.exam.last_confirmed_ts is not None else 0.0
+                    _pace_est = 1.0 / max(0.6, self.book.get("cadence_hz") or 0.6) + 0.5
                     throttle_skip = (
                         td.action == "THROTTLE"
                         and (self._fire_seq % 2 == 0)
-                        and _fresh_age < float(cfg["freshness_ms"]) / 1000.0 * 0.5
+                        and _fresh_age + _pace_est < float(cfg["freshness_ms"]) / 1000.0
                     )
                     self._fire_seq += 1
                     if throttle_skip:
