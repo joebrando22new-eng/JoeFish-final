@@ -495,9 +495,10 @@ class Engine:
                 self.status["note"] = d["note"]
 
             prev_level = budget.level
-            want = budget.resize(
-                max(1, int(policy.choose_level(bal) * getattr(self, "_stake_mult", 1.0))), bal
-            )
+            # Stake multiplier applies only once armed: changing the wager before
+            # exam delta-confirmation would break the verifier's expected delta.
+            _mult = getattr(self, "_stake_mult", 1.0) if self.exam.state in ("Armed", "Firing") else 1.0
+            want = budget.resize(max(1, int(policy.choose_level(bal) * _mult)), bal)
             if want > prev_level and self.ceiling is not None:
                 gain = max(0.0, float(bal if bal is not None else start_bal) - float(start_bal))
                 ok_ceil, ceil_reason = self.ceiling.can_redeem(

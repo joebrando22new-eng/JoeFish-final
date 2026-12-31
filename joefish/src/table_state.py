@@ -16,8 +16,10 @@ class TableDecision:
 
 
 class TableState:
-    def __init__(self, min_seats=2, max_others_flash=0.55, min_fish=4,
+    def __init__(self, min_seats=1, max_others_flash=0.55, min_fish=4,
                  z_floor=-2.0, z_leave=-3.0, cold_shots=120):
+        # min_seats defaults to 1: single-seat tables are legitimate here;
+        # enforceable occupancy minimums live in the profile fire gate.
         self.min_seats = min_seats
         self.max_others_flash = max_others_flash
         self.min_fish = min_fish
@@ -35,9 +37,12 @@ class TableState:
         #    eaten by their bullets. Throttle rather than leave.
         if others_flashes > self.max_others_flash:
             r.append(f"contention {others_flashes:.2f}")
-        # 3. Depletion: few fish on screen means the table is being cleared.
+        # 3. Depletion: an empty table is a leave; a sparse one throttles
+        #    (tables legitimately start sparse and fill as fish spawn).
+        if fish_count == 0:
+            return TableDecision("LEAVE", 0.0, ("no fish on screen",), 0.0)
         if fish_count < self.min_fish:
-            return TableDecision("LEAVE", 0.0, (f"depleted {fish_count}<{self.min_fish}",), 0.0)
+            r.append(f"depleted {fish_count}<{self.min_fish}")
         # 4. Statistical edge: z below floor means the table is running cold
         #    against the model. Never chase.
         if n >= 40 and z <= self.z_leave:

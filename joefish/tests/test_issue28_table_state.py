@@ -24,13 +24,16 @@ def _eval(ts, **over):
 
 
 def test_leave_when_seats_below_min():
-    d = _eval(TableState(), seats=1)
+    d = _eval(TableState(min_seats=2), seats=1)
     assert d.action == "LEAVE" and d.stake_mult == 0.0
+    # Default min_seats=1: single-seat tables still play.
+    assert _eval(TableState(), seats=1).action == "PLAY"
 
 
-def test_leave_when_depleted():
+def test_leave_when_no_fish_and_throttle_when_sparse():
+    assert _eval(TableState(), fish_count=0).action == "LEAVE"
     d = _eval(TableState(), fish_count=2)
-    assert d.action == "LEAVE" and "depleted" in d.reasons[0]
+    assert d.action == "THROTTLE" and any("depleted" in r for r in d.reasons)
 
 
 def test_leave_when_z_below_leave_floor():
