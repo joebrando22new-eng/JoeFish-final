@@ -3,7 +3,7 @@ Unicode True
 
 !define APP_NAME "JoeFish 2.0"
 !ifndef APP_VERSION
-!define APP_VERSION "2.0.7"
+!define APP_VERSION "2.0.007.89"
 !endif
 !define APP_PUBLISHER "JoeFish Systems"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\JoeFish-2.0"
@@ -12,7 +12,7 @@ Unicode True
 !define ICON_FILE "..\tools\bin\joefish-original-1.ico"
 
 Name "${APP_NAME}"
-OutFile "..\release\JoeFish-2.0.7-Setup-x64.exe"
+OutFile "..\release\JoeFish-2.0.007.89-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\JoeFish 2.0"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -20,7 +20,7 @@ SetCompressor /SOLID lzma
 Icon "${ICON_FILE}"
 UninstallIcon "${ICON_FILE}"
 
-VIProductVersion "2.0.7.0"
+VIProductVersion "2.0.7.89"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "${APP_NAME} Setup"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
@@ -75,7 +75,7 @@ Section "Install"
   Rename "$INSTDIR\JoeFish.exe" "$INSTDIR\JoeFish-prev.exe"
   rollback_done:
   File /r "${SRC_DIR}\*.*"
-  ; Clean up the single-file engine from early 2.0.7 builds; 2.0.7 now ships the
+  ; Clean up the single-file engine from early 2.0.7 builds; 2.0.7+ ships the
   ; faster, single-process onedir engine under resources\bin\engine\.
   Delete "$INSTDIR\resources\bin\joefish-engine.exe"
   Delete "$INSTDIR\debug.log"
@@ -170,4 +170,5 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   Exec 'cmd.exe /C ping 127.0.0.1 -n 3 >NUL & del /F /Q "$INSTDIR\Uninstall JoeFish 2.0.exe"'
 SectionEnd
+
 

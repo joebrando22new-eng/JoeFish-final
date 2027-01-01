@@ -29,7 +29,7 @@ from engine.fieldvalid import FieldValidator
 from agent.detector_sim import SimDetector
 from agent.tick import WEAPON_SPECS, boss_in_band, make_weapons, run as tick_run
 
-DAEMON_VERSION = "2.0.7"
+DAEMON_VERSION = "2.0.007.89"
 TUNE_MIN_SHOTS = 8   # below this a tune window is too thin to score
 VETO_FLOOR = 0.85    # mirrors the bot's FIELD_VETO
 
@@ -950,3 +950,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

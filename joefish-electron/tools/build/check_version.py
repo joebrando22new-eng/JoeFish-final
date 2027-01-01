@@ -25,7 +25,7 @@ def check(label, actual):
 
 def main() -> int:
     expected = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-    if not re.fullmatch(r"\d+\.\d+\.\d+", expected):
+    if not re.fullmatch(r"\d+\.\d+\.\d+(\.\d+)?", expected):
         print(f"VERSION file malformed: {expected!r}", file=sys.stderr)
         return 1
 
@@ -54,3 +54,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

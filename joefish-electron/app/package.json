@@ -1,11 +1,12 @@
 {
   "name": "joefish-desktop",
   "private": true,
-  "version": "2.0.7",
+  "version": "2.0.007.89",
   "description": "JoeFish 2.0 - Unified Single-Bot Fish Table Command & Win32 Input Controller",
   "author": "JoeFish Systems",
   "type": "module",
   "main": "electron/main.cjs",
   "dependencies": {}
 }
+
 

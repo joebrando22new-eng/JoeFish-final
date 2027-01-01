@@ -86,9 +86,11 @@ $packagedExe = Join-Path $outUnpacked 'JoeFish.exe'
 if ($LASTEXITCODE -ne 0) { throw "flip_fuses failed with exit code $LASTEXITCODE" }
 Invoke-PowerShellScript (Join-Path $PSScriptRoot 'sign.ps1') @('-FilePath', $packagedExe)
 
+$ver = (Get-Content (Join-Path $root 'VERSION')).Trim()
+$installerName = "JoeFish-$ver-Setup-x64.exe"
 if (-not $SkipInstaller) {
     Invoke-PowerShellScript (Join-Path $PSScriptRoot 'compile_installer.ps1')
-    $installerPath = Join-Path $root 'release\JoeFish-2.0.7-Setup-x64.exe'
+    $installerPath = Join-Path $root "release\$installerName"
     if (Test-Path -LiteralPath $installerPath) {
         Invoke-PowerShellScript (Join-Path $PSScriptRoot 'sign.ps1') @('-FilePath', $installerPath)
     }
@@ -98,17 +100,17 @@ $asarPath = Join-Path $outUnpacked 'resources\app.asar'
 $exePath = Join-Path $outUnpacked 'JoeFish.exe'
 $engineExe = Join-Path $outUnpacked 'resources\bin\engine\joefish-engine.exe'
 $bridgeExe = Join-Path $outUnpacked 'resources\bin\joefish-win32-bridge.exe'
-$installer = Join-Path $root 'release\JoeFish-2.0.7-Setup-x64.exe'
+$installer = Join-Path $root "release\$installerName"
 $manifest = [ordered]@{
     builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    version = (Get-Content (Join-Path $root 'VERSION')).Trim()
+    version = $ver
     exe = @{ path = 'out\win-unpacked\JoeFish.exe'; bytes = (Get-Item $exePath).Length; sha256 = (Get-Sha256Hex $exePath) }
     asar = @{ path = 'out\win-unpacked\resources\app.asar'; bytes = (Get-Item $asarPath).Length; sha256 = (Get-Sha256Hex $asarPath) }
     engine = @{ path = 'out\win-unpacked\resources\bin\engine\joefish-engine.exe'; bytes = (Get-Item $engineExe).Length; sha256 = (Get-Sha256Hex $engineExe); files = (Get-ChildItem (Join-Path $outUnpacked 'resources\bin\engine') -Recurse -File).Count }
     bridge = @{ bytes = (Get-Item $bridgeExe).Length; sha256 = (Get-Sha256Hex $bridgeExe) }
 }
 if (Test-Path -LiteralPath $installer) {
-    $manifest.installer = @{ path = 'release\JoeFish-2.0.7-Setup-x64.exe'; bytes = (Get-Item $installer).Length; sha256 = (Get-Sha256Hex $installer) }
+    $manifest.installer = @{ path = "release\$installerName"; bytes = (Get-Item $installer).Length; sha256 = (Get-Sha256Hex $installer) }
 }
 $manifestPath = Join-Path $root 'release\build-manifest.json'
 $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
@@ -117,7 +119,7 @@ $sumLines = @(
     "$(Get-Sha256Hex $asarPath)  app.asar",
     "$(Get-Sha256Hex $engineExe)  joefish-engine.exe"
 )
-if (Test-Path -LiteralPath $installer) { $sumLines += "$(Get-Sha256Hex $installer)  JoeFish-2.0.7-Setup-x64.exe" }
+if (Test-Path -LiteralPath $installer) { $sumLines += "$(Get-Sha256Hex $installer)  $installerName" }
 $sumLines | Set-Content -LiteralPath (Join-Path $root 'release\SHA256SUMS.txt') -Encoding UTF8
 & node (Join-Path $PSScriptRoot 'generate_sbom.cjs') (Join-Path $root 'release\sbom.cyclonedx.json') $root
 if ($LASTEXITCODE -ne 0) { throw "generate_sbom failed with exit code $LASTEXITCODE" }
@@ -125,4 +127,5 @@ if ($LASTEXITCODE -ne 0) { throw "generate_sbom failed with exit code $LASTEXITC
 if ($LASTEXITCODE -ne 0) { throw "generate_update_metadata failed with exit code $LASTEXITCODE" }
 Write-Output ("build manifest: {0}" -f $manifestPath)
 $manifest | ConvertTo-Json -Depth 5
+
 

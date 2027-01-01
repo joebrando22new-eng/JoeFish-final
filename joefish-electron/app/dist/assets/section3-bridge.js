@@ -211,7 +211,7 @@
   class Section3Bridge {
     constructor() {
       this.enabled = true;
-      this.version = "2.0.7";
+      this.version = "2.0.007.89";
       this.theta = 0.15;
       this.coldTicks = 25;
       this.rearm = 1.6;
@@ -1629,3 +1629,4 @@
 
   if (flag('jf-field-panel')) show(0);
 })();
+
