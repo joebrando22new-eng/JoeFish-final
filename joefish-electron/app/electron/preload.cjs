@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('joefishDesktop', {
   sandboxed: process.sandboxed === true,
   getLastPickedWindowName: () => ipcRenderer.invoke('desktop:get-last-picked-window'),
   getLastPickedSource: () => ipcRenderer.invoke('desktop:get-last-picked-source'),
+  testPickSource: (id) => ipcRenderer.invoke('__test:pick-source', id),
+  testListSources: () => ipcRenderer.invoke('__test:list-sources'),
   getBridgeStatus: (title) => ipcRenderer.invoke('desktop:get-bridge-status', title),
   fireWin32Shot: (payload) => ipcRenderer.invoke('desktop:fire-shot', payload),
   testWin32Shot: (payload) => ipcRenderer.invoke('desktop:test-shot', payload),

@@ -95,10 +95,22 @@ class WindowAdapter(Adapter):
         return out
 
     def _find(self, title):
-        for w in self.list_windows():
-            if title.lower() in str(w.get("title", "")).lower():
-                return w["hwnd"]
-        return None
+        """Best match: exact, then prefix, then substring; visible beats cloaked/minimized."""
+        needle = (title or "").strip().lower()
+        if not needle:
+            return None
+        rows = self.list_windows()
+        self.candidates = [w for w in rows if needle in str(w.get("title", "")).lower()]
+        self.ambiguous = len(self.candidates) > 1
+
+        def rank(w):
+            t = str(w.get("title", "")).lower()
+            tier = 0 if t == needle else 1 if t.startswith(needle) else 2
+            return (tier, not (w.get("visible", True) and not w.get("cloaked", False)), bool(w.get("minimized", False)))
+
+        if not self.candidates:
+            return None
+        return sorted(self.candidates, key=rank)[0]["hwnd"]
 
     def _window_bounds(self):
         if sys.platform == "win32" and self.hwnd:
@@ -304,7 +316,13 @@ class WindowAdapter(Adapter):
         return Frame(self.img, self.ts)
 
     def status(self):
-        return {"error": self.error, "gain": list(self._gain), "rect": list(self.rect) if self.rect else None}
+        return {
+            "error": getattr(self, "error", ""),
+            "gain": list(getattr(self, "_gain", (1.0, 1.0))),
+            "rect": list(self.rect) if getattr(self, "rect", None) else None,
+            "ambiguous": bool(getattr(self, "ambiguous", False)),
+            "candidates": [str(w.get("title", "")) for w in getattr(self, "candidates", [])][:5],
+        }
 
     async def move(self, x, y, held=False):
         ax, ay, _, _ = self.bounds()

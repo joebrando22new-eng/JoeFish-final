@@ -79,13 +79,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await send('Runtime.enable');
     await send('Page.enable');
 
-    // Watch for any picker target for 9s (auto-hook must NOT open it).
+    // Auto-hook must NOT open the native picker (no display-media-picker-open marker).
     let pickerOpened = false;
     const watchDeadline = Date.now() + 9000;
     while (Date.now() < watchDeadline) {
       try {
-        const l = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-        if (l.some((t) => t.type === 'page' && t.url.includes('picker.html'))) pickerOpened = true;
+        const lp = path.join(userDataDir, 'logs', 'main.jsonl');
+        if (fs.existsSync(lp) && fs.readFileSync(lp, 'utf8').includes('display-media-picker-open')) pickerOpened = true;
       } catch {}
       await sleep(400);
     }

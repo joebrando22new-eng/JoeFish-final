@@ -1,3 +1,4 @@
+config_version: 1
 url: "https://dragonfury.club"
 profile_dir: "./chrome-profile"
 cdp_url: ""              # connect to an already-running Chrome via CDP (e.g. http://127.0.0.1:9222); leave empty to auto-probe

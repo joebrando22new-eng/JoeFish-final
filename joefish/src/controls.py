@@ -19,6 +19,7 @@ class Controls:
         self.a, self.cfg, self.tremor = adapter, cfg, tremor
         self.firing, self.last = False, (0.0, 0.0)
         self._last_ref = (0.0, 0.0)
+        self.gain_fallback = False
         self._shot_lock = asyncio.Lock()
         self._in_shot = False
         self._halt = False
@@ -31,9 +32,12 @@ class Controls:
             gx, gy = self.a.aim_gain
             gx, gy = float(gx), float(gy)
         except Exception:
+            self.gain_fallback = True
             return 1.0, 1.0
         if not (gx > 0 and gy > 0):
+            self.gain_fallback = True
             return 1.0, 1.0
+        self.gain_fallback = False
         return gx, gy
 
     async def aim(self, x, y, still_px=None, _owner=False):

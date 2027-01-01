@@ -41,7 +41,5 @@
 \electron\lib\validation.cjs
 \electron\lib\voice.cjs
 \electron\main.cjs
-\electron\picker-preload.cjs
-\electron\picker.html
 \electron\preload.cjs
 \package.json

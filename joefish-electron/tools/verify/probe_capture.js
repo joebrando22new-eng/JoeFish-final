@@ -104,7 +104,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       while (Date.now() - pt0 < 20000) {
         try {
           const l = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-          pickerTarget = l.find((t) => t.type === 'page' && t.url.includes('picker.html')) || null;
+          pickerTarget = l.find((t) => t.type === 'page' && t.url.includes('dropdown-picker')) || null;
         } catch {}
         if (pickerTarget) break;
         await sleep(300);
@@ -224,7 +224,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       while (Date.now() - pt0 < 15000) {
         try {
           const l = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-          pickerTarget = l.find((t) => t.type === 'page' && t.url.includes('picker.html')) || null;
+          pickerTarget = l.find((t) => t.type === 'page' && t.url.includes('dropdown-picker')) || null;
         } catch {}
         if (pickerTarget) break;
         await sleep(300);

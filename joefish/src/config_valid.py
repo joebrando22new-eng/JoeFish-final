@@ -1,7 +1,10 @@
 """Fail-closed configuration defaults and validation for config.yaml."""
 from copy import deepcopy
 
+CONFIG_VERSION = 1
+
 DEFAULTS = {
+    "config_version": 1,
     "url": "https://dragonfury.club",
     "profile_dir": "./chrome-profile",
     "cdp_url": "",
@@ -128,11 +131,29 @@ def capture_warnings(cfg: dict) -> list[str]:
     return w
 
 
+def migrate(cfg: dict) -> tuple[dict, list[str]]:
+    """Stamp/upgrade an older config. Returns (cfg, notes)."""
+    notes = []
+    if not isinstance(cfg, dict):
+        return {}, ["config must be a mapping"]
+    v = cfg.get("config_version")
+    if v is None:
+        cfg["config_version"] = CONFIG_VERSION
+        notes.append(f"config_version absent; stamped {CONFIG_VERSION}")
+    elif _is_int(v) and v < CONFIG_VERSION:
+        cfg["config_version"] = CONFIG_VERSION
+        notes.append(f"config migrated {v} -> {CONFIG_VERSION}")
+    elif _is_int(v) and v > CONFIG_VERSION:
+        notes.append(f"config_version {v} is newer than {CONFIG_VERSION}; unknown keys preserved")
+    return cfg, notes
+
+
 def with_defaults(cfg: dict | None) -> dict:
     """Return a deep copy of DEFAULTS updated with cfg (1-level nested dict merge)."""
     out = deepcopy(DEFAULTS)
     if not isinstance(cfg, dict):
         return out
+    cfg, _notes = migrate(dict(cfg))
     for k, v in cfg.items():
         if isinstance(out.get(k), dict) and isinstance(v, dict):
             out[k].update(v)

@@ -70,6 +70,7 @@ Every leaf key in `config.yaml` and `src/config_valid.py` (`DEFAULTS`):
 | `cdp.port` | `9222` | `int` (`1..65535`) | Chrome DevTools port for CDP hook/probe. |
 | `cdp.url_match` | `""` | `str` | Optional URL/title substring to select the target tab. |
 | `cdp.timeout` | `3.0` | `float` (`0.2..30.0`) | CDP connect/probe timeout seconds. |
+| `config_version` | `1` | `int >= 1` | Config schema version; older configs are stamped/migrated by defaults loader. |
 
 ## Environment Variables
 

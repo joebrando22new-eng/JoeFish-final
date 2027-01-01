@@ -3,14 +3,16 @@ import asyncio
 import base64
 import inspect
 import json
+import os
 import queue
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 import cv2
 import numpy as np
 import yaml
 from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from adapters.adb import AdbAdapter
@@ -31,15 +33,34 @@ configure_playwright_browsers()
 BASE_DIR = data_dir()
 UI = bundle_dir() / "ui"
 
+PANEL_TOKEN = os.environ.get("JF_PANEL_TOKEN", "")
+
+@asynccontextmanager
+async def lifespan(_app):
+    install(eng)
+    yield
+
+
 _fastapi_kwargs = (
     {"telemetry": {"tracing": False, "metrics": False, "logs": False, "operation_spans": False}}
     if "telemetry" in inspect.signature(FastAPI).parameters
     else {}
 )
-app = FastAPI(**_fastapi_kwargs)
+app = FastAPI(lifespan=lifespan, **_fastapi_kwargs)
 eng = Engine(base_dir=BASE_DIR)
 app.mount("/ui", StaticFiles(directory=str(UI)), name="ui")
 DISCOVERY, RUNNER = {}, None
+
+
+@app.middleware("http")
+async def guard_local_only(request, call_next):
+    host = (request.client.host if request.client else "") or ""
+    if host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        return JSONResponse({"ok": False, "error": f"remote client {host!r} rejected"}, status_code=403)
+    if PANEL_TOKEN and request.method in ("POST", "PUT", "DELETE"):
+        if request.headers.get("x-jf-token") != PANEL_TOKEN:
+            return JSONResponse({"ok": False, "error": "bad or missing X-JF-Token"}, status_code=401)
+    return await call_next(request)
 
 
 def load(p):
@@ -56,9 +77,6 @@ def decode(b64):
     return cv2.imdecode(np.frombuffer(base64.b64decode(b64), np.uint8), cv2.IMREAD_COLOR)
 
 
-@app.on_event("startup")
-def boot():
-    install(eng)
 
 
 @app.get("/")
@@ -350,6 +368,8 @@ def status():
             out["capture"] = a.status()
         except Exception:
             pass
+    if eng._ctl is not None:
+        out["gain_fallback"] = bool(getattr(eng._ctl, "gain_fallback", False))
     logs = []
     while not eng.events.empty():
         logs.append(eng.events.get_nowait())

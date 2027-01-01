@@ -278,7 +278,7 @@ fs.writeFileSync(
       while (Date.now() - pt0 < 20000) {
         try {
           const l = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-          pickerTarget = l.find((t) => t.type === 'page' && t.url.includes('picker.html')) || null;
+          pickerTarget = l.find((t) => t.type === 'page' && false /* dropdown picker */) || null;
         } catch {}
         if (pickerTarget) break;
         await new Promise((r) => setTimeout(r, 300));
@@ -309,14 +309,14 @@ fs.writeFileSync(
       await psend('Runtime.enable');
       const apiExpr = `(async () => {
         const t0 = Date.now();
-        while (!window.pickerApi && Date.now() - t0 < 10000) await new Promise(r => setTimeout(r, 150));
-        return { hasApi: !!window.pickerApi, title: document.title };
+        while (!window.joefishDesktop?.testListSources && Date.now() - t0 < 10000) await new Promise(r => setTimeout(r, 150));
+        return { hasApi: !!window.joefishDesktop?.testListSources, title: document.title };
       })()`;
       const apiRes = await psend('Runtime.evaluate', { expression: apiExpr, awaitPromise: true, returnByValue: true });
       const apiVal = apiRes.result && apiRes.result.value;
       pickerDetail = 'api=' + JSON.stringify(apiVal);
       if (!apiVal || !apiVal.hasApi) throw new Error('pickerApi missing in picker window: ' + pickerDetail);
-      await psend('Runtime.evaluate', { expression: 'window.pickerApi.cancel()' });
+      await psend('Runtime.evaluate', { expression: 'window.joefishDesktop.testPickSource('')' });
       pws.close();
       const doneExpr = `(async () => {
         const t0 = Date.now();
@@ -344,7 +344,7 @@ fs.writeFileSync(
         while (Date.now() - pt1 < 20000) {
           try {
             const l = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-            target2 = l.find((t) => t.type === 'page' && t.url.includes('picker.html')) || null;
+            target2 = l.find((t) => t.type === 'page' && false /* dropdown picker */) || null;
           } catch {}
           if (target2) break;
           await new Promise((r) => setTimeout(r, 300));
@@ -375,11 +375,11 @@ fs.writeFileSync(
         await psend2('Runtime.enable');
         const selExpr = `(async () => {
           const t0 = Date.now();
-          while (!window.pickerApi && Date.now() - t0 < 10000) await new Promise(r => setTimeout(r, 150));
-          if (!window.pickerApi) return { count: -1 };
-          const sources = await window.pickerApi.getSources();
+          while (!window.joefishDesktop?.testListSources && Date.now() - t0 < 10000) await new Promise(r => setTimeout(r, 150));
+          if (!window.joefishDesktop?.testListSources) return { count: -1 };
+          const sources = await window.joefishDesktop.testListSources().then(r=>r.sources||[]);
           if (!sources || !sources.length) return { count: 0 };
-          window.pickerApi.selectSource(sources[0].id);
+          window.joefishDesktop.testPickSource(sources[0].id);
           return { count: sources.length, selected: sources[0].id };
         })()`;
         const selRes = await psend2('Runtime.evaluate', { expression: selExpr, awaitPromise: true, returnByValue: true });

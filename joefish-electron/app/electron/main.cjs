@@ -15,6 +15,7 @@ const {
   Tray,
   nativeImage,
   systemPreferences,
+  dialog,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -750,6 +751,12 @@ function createTray() {
 // ---------------------------------------------------------------------------
 let latestSourcesCache = { at: 0, data: null };
 let latestSourcesById = new Map();
+let pendingPickerFinish = null;
+
+function invalidateSources() {
+  latestSourcesCache = { at: 0, data: null };
+  latestSourcesById = new Map();
+}
 
 async function fetchCaptureSources() {
   if (latestSourcesCache.data && Date.now() - latestSourcesCache.at < 5000) return latestSourcesCache.data;
@@ -874,7 +881,13 @@ function showFirstRunTutorial() {
   } catch {}
 }
 async function openDesktopSourcePicker() {
+  invalidateSources();
   const sources = await fetchCaptureSources();
+  mainLogger.event('display-media-picker-open', {
+    sources: sources ? sources.length : 0,
+    windows: sources ? sources.filter((s) => s.kind !== 'screen').length : 0,
+    screens: sources ? sources.filter((s) => s.kind === 'screen').length : 0,
+  });
   return new Promise((resolve) => {
     if (!sources || sources.length === 0) {
       dialog.showMessageBox(mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined, {
@@ -891,7 +904,14 @@ async function openDesktopSourcePicker() {
     const finish = (v) => {
       if (settled) return;
       settled = true;
+      pendingPickerFinish = null;
       resolve(v || null);
+    };
+    pendingPickerFinish = (id) => {
+      const src = id ? latestSourcesById.get(id) : null;
+      if (!src) return false;
+      finish(src);
+      return true;
     };
 
     const toItem = (src) => ({
@@ -1098,6 +1118,16 @@ app.whenReady().then(() => {
   handleApp('desktop:set-mini-hud', async (_event, enabled) => setMiniHud(enabled));
 
   handleApp('desktop:minimize-window', async () => {
+
+  // Test-only: let verify probes drive the native picker without synthetic input.
+  handleApp('__test:pick-source', async (_event, id) => {
+    if (!pendingPickerFinish) return { ok: false, error: 'NO_PICKER_OPEN' };
+    return { ok: pendingPickerFinish(String(id || '')) };
+  });
+  handleApp('__test:list-sources', async () => {
+    const sources = await fetchCaptureSources();
+    return { ok: true, sources: (sources || []).map(({ id, name, kind, appearsBlank }) => ({ id, name, kind, appearsBlank })) };
+  });
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
     mainWindow.minimize();
     return { ok: true };
