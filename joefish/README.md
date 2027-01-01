@@ -60,6 +60,7 @@ Every leaf key in `config.yaml` and `src/config_valid.py` (`DEFAULTS`):
 | `latency_budget_ms` | `150` | `float >= 0` | End-to-end capture/actuation latency budget added to `burst_ms` for contention lifetime gate. |
 | `burst_ms` | `250` | `float >= 0` | Firing burst window added to `latency_budget_ms` for `Contention.lifetime_ms`. |
 | `freshness_ms` | `1500` | `float > 0` | Maximum age (ms) of the last `Confirmed` HUD balance read allowed by `Exam` (`exam` gate). |
+| `wager_cap_frac` | `0.20` | `float` (`0.01..2.0`) | Max rolling recent wager as fraction of balance (`recent_wager + next_wager <= wager_cap_frac * balance`). |
 | `allow_unprofiled` | `false` | `bool` | Allow shadow/dry observation (never live arming) on `status: unprofiled` tables. |
 | `auto_field` | `false` | `bool` | Pre-flight OCR check of the balance rect with negative controls; on refusal the bundled geometry is retained. |
 | `self_tune` | `false` | `bool` | 1+1 evolution over `ev_floor`, `min_gap_ms`, `max_per_sec`, `hysteresis`, `still_px`, scored on windowed wager-weighted RTP. |

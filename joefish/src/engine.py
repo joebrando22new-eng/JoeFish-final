@@ -975,7 +975,8 @@ class Engine:
                         bal_now = self.status["balance"] if self.status["balance"] is not None else start_bal
                         self._wager_window = [(t, w) for (t, w) in self._wager_window if now - t <= 60.0]
                         recent_wager = sum(w for _, w in self._wager_window)
-                        if recent_wager + budget.wager() > 0.20 * max(float(bal_now), 0.0):
+                        wager_cap_frac = float(cfg.get("wager_cap_frac", 0.20))
+                        if recent_wager + budget.wager() > wager_cap_frac * max(float(bal_now), 0.0):
                             wager_cap_hit = True
                             ledger.refuse("wager_cap", "per-minute wager cap", now)
                     # THROTTLE halves shot frequency (not wager): changing the

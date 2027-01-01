@@ -52,6 +52,7 @@ DEFAULTS = {
     "latency_budget_ms": 150,
     "burst_ms": 250,
     "freshness_ms": 1500,
+    "wager_cap_frac": 0.20,
     "allow_unprofiled": False,
     "auto_field": False,
     "self_tune": False,
@@ -320,6 +321,8 @@ def validate_config(cfg: dict) -> list[str]:
         e.append(f"min_gap_ms must be >= 0: {cfg.get('min_gap_ms')!r}")
     if not _is_int(cfg.get("max_per_sec")) or not (1 <= cfg["max_per_sec"] <= 100):
         e.append(f"max_per_sec out of range 1..100: {cfg.get('max_per_sec')!r}")
+    if not _is_num(cfg.get("wager_cap_frac")) or not (0.01 <= cfg["wager_cap_frac"] <= 2.0):
+        e.append(f"wager_cap_frac out of range 0.01..2.0: {cfg.get('wager_cap_frac')!r}")
     if not _is_num(cfg.get("latency_budget_ms")) or cfg["latency_budget_ms"] < 0:
         e.append(f"latency_budget_ms must be >= 0: {cfg.get('latency_budget_ms')!r}")
     if not _is_num(cfg.get("burst_ms")) or cfg["burst_ms"] < 0:

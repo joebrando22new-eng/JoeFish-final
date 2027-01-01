@@ -4,37 +4,38 @@ profile_dir: "./chrome-profile"
 cdp_url: ""              # connect to an already-running Chrome via CDP (e.g. http://127.0.0.1:9222); leave empty to auto-probe
 auto_hook: true          # on start, auto-hook to an existing Chrome debug session when available; falls back to launching
 window_title: "Circus Jackpot"  # window adapter: substring match for the target game window title
-adapter: window
+adapter: browser
 viewport: [1366, 768]
-fps: 30
+fps: 45
 wager_up_key: "+"
 wager_down_key: "-"
 bullet_speed_px_s: 2200
 still_px: 6
 hysteresis: 0.18
 reaction_ms: 90
-stale_ms: 500
-shot_hold_s: 0.08        # bounded press duration per shot (s); one game shot, 60-120ms is enough
+stale_ms: 650
+shot_hold_s: 0.07        # bounded press duration per shot (s); one game shot, 60-120ms is enough
 tremor: {sigma_px: 1.4, saccade_p: 0.05}
-budget: {max_level: 10, refill_shots: 30, floor_frac: 0.35, ceiling_frac: 1.0}
-goal: {target: 1000, fraction: 0.07, ratchet: 0.30, deposit: 20,
+budget: {max_level: 10, refill_shots: 8, floor_frac: 0.35, ceiling_frac: 1.0}
+goal: {target: 1000, fraction: 0.02, ratchet: 0.30, deposit: 20,
        max_attempts: 25, max_spend: 500, cooldown_s: 45, auto_switch: false}
 jackpot: {chase_ratio: 2.0, grand_ratio: 0.8}
 start_balance: 20
 ev_floor: 0.8
-min_gap_ms: 90
-max_per_sec: 8
-latency_budget_ms: 150
-burst_ms: 250
+min_gap_ms: 55
+max_per_sec: 14
+latency_budget_ms: 300
+burst_ms: 400
 freshness_ms: 1500
+wager_cap_frac: 0.35
 allow_unprofiled: false
 auto_field: false        # OCR negative-control check of the geometry before adopting it
 self_tune: false         # experimental 1+1 evolution (ev_floor/min_gap/max_per_sec/hysteresis/still_px); keep off unless tuner_ab clears p<0.10
 
 capture:
-  mode: ""               # capture backend override (browser/window/adb/cdp); empty = follow adapter
+  mode: browser          # capture backend override (browser/window/adb/cdp); empty = follow adapter
   rect: null             # [x,y,w,h] capture crop in window/client pixels; null = full frame
-  ref: [768, 1024]       # normalized reference frame [w,h] for coords/calibration
+  ref: [1366, 768]       # normalized reference frame [w,h] for coords/calibration
   normalize: true        # resize cropped frame to ref
 cdp:
   port: 9222             # Chrome DevTools port (auto-hook/probe)
