@@ -69,47 +69,52 @@ async def _measure_locked(
 ):
     costs = {}
     for level in levels:
-        for _ in range(level - 1):
-            await ctl.tap("+")
-            await asyncio.sleep(0.12)
-        stake_hint = (
-            float(ladder[level - 1])
-            if ladder is not None and 0 <= level - 1 < len(ladder)
-            else 0.0
-        )
-        deltas = []
-        for _ in range(samples):
-            if hasattr(reader, "read"):
-                before = last_accepted
-                if before is None and cur_anchor is not None:
-                    before = await _read_balance(
-                        adapter,
-                        reader,
-                        box=box,
-                        anchor=cur_anchor,
-                        last_accepted=None,
-                        stake_hint=stake_hint,
-                    )
-            else:
-                before = await _read_balance(adapter, reader)
-            await ctl.aim_and_shot(cannon[0], cannon[1], hold_s=0.16, _lock=False)
-            await asyncio.sleep(0.30)
-            after = await _read_balance(
-                adapter,
-                reader,
-                box=box,
-                anchor=cur_anchor,
-                last_accepted=before,
-                stake_hint=stake_hint,
+        taps_up = max(0, int(level) - 1)
+        try:
+            for _ in range(taps_up):
+                await ctl.tap("+")
+                await asyncio.sleep(0.12)
+            stake_hint = (
+                float(ladder[level - 1])
+                if ladder is not None and 0 <= level - 1 < len(ladder)
+                else 0.0
             )
-            if before is not None and after is not None and after < before:
-                deltas.append(before - after)
-                last_accepted = after
-                cur_anchor = after
-        if deltas:
-            deltas.sort()
-            costs[int(level)] = round(deltas[len(deltas) // 2], 4)
-        for _ in range(level - 1):
-            await ctl.tap("-")
-            await asyncio.sleep(0.12)
+            deltas = []
+            for _ in range(samples):
+                if hasattr(reader, "read"):
+                    before = last_accepted
+                    if before is None and cur_anchor is not None:
+                        before = await _read_balance(
+                            adapter,
+                            reader,
+                            box=box,
+                            anchor=cur_anchor,
+                            last_accepted=None,
+                            stake_hint=stake_hint,
+                        )
+                else:
+                    before = await _read_balance(adapter, reader)
+                await ctl.aim_and_shot(cannon[0], cannon[1], hold_s=0.16, _lock=False)
+                await asyncio.sleep(0.30)
+                after = await _read_balance(
+                    adapter,
+                    reader,
+                    box=box,
+                    anchor=cur_anchor,
+                    last_accepted=before,
+                    stake_hint=stake_hint,
+                )
+                if before is not None and after is not None and after < before:
+                    deltas.append(before - after)
+                    last_accepted = after
+            if deltas:
+                deltas.sort()
+                costs[int(level)] = round(deltas[len(deltas) // 2], 4)
+        finally:
+            for _ in range(taps_up):
+                try:
+                    await ctl.tap("-")
+                    await asyncio.sleep(0.12)
+                except Exception:
+                    pass
     return costs

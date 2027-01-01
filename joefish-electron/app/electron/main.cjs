@@ -95,6 +95,7 @@ let tray = null;
 let heartbeatTimer = null;
 let bridgeKeepaliveTimer = null;
 let lastFireAt = 0;
+const fireGuard = new validation.FireGuard(120);
 const engineStepLimiter = new validation.RateLimiter(10, 1000);
 
 let lastPickedSource = {
@@ -1017,11 +1018,14 @@ app.whenReady().then(() => {
   });
 
   handleApp('desktop:fire-shot', async (_event, payload = {}) => {
-    payload = sanitizeShotPayload(payload, { normX: 0.5, normY: 0.45, dwellMs: 28, jitterPx: 2.0, mode: 'HOLD_TRACK' });
+    const rawPayload = payload && typeof payload === 'object' ? payload : {};
+    payload = sanitizeShotPayload(rawPayload, { normX: 0.5, normY: 0.45, dwellMs: 28, jitterPx: 2.0, mode: 'HOLD_TRACK' });
     const fireNow = Date.now();
     if (fireNow - lastFireAt < 25) return { ok: false, error: 'FIRE_RATE_LIMITED', totalNativeShotsDispatched };
+    const guard = fireGuard.check({ targetId: rawPayload.targetId ?? null, weapon: rawPayload.weapon ?? null }, fireNow);
+    if (!guard.ok) return { ok: false, error: guard.error, totalNativeShotsDispatched };
     lastFireAt = fireNow;
-    mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'fire-shot' });
+    mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'fire-shot', targetId: rawPayload.targetId ?? null, weapon: rawPayload.weapon ?? null });
     const res = await bridgeClient.send({
       cmd: 'fire',
       hwnd: lastPickedSource.hwnd || 0,
@@ -1045,6 +1049,7 @@ app.whenReady().then(() => {
     });
     if (res && res.ok) {
       totalNativeShotsDispatched += 1;
+      fireGuard.record(guard);
     }
     return { ...res, totalNativeShotsDispatched };
   });
@@ -1082,6 +1087,7 @@ app.whenReady().then(() => {
     });
     if (res && res.ok) {
       totalNativeShotsDispatched += 1;
+      fireGuard.record(guard);
     }
     return { ...res, totalNativeShotsDispatched };
   });

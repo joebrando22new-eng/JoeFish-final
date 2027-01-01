@@ -1,7 +1,7 @@
 id: circus_jackpot
 platform: casinofreak
 display: Circus Jackpot Shoot and Win
-status: shadow
+status: live
 hud_type: fixed
 plate: entries
 ceiling_per_24h: 500

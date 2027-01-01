@@ -2,7 +2,7 @@
 
 const path = require('path');
 
-const VALID_CLASSES = new Set(['min', 'mid', 'big', 'dragon', 'toad']);
+const VALID_CLASSES = new Set(['min', 'mid', 'big', 'dragon', 'toad', 'small', 'gold', 'crimson', 'boss']);
 
 function clampNum(v, dflt, min, max) {
   const n = Number(v);

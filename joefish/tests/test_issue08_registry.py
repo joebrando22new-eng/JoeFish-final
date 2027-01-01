@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_registry_loads_three_tables_with_exact_priors():
     tables = registry.load(ROOT / "tables")
     assert {"golden_toad", "monster_awaken", "kirin_storm"}.issubset(set(tables.keys()))
-    assert tables["circus_jackpot"]["status"] == "shadow"
+    assert tables["circus_jackpot"]["status"] == "live"
     assert tables["circus_jackpot"]["min_seats"] == 1
     assert len(tables) == 4
     assert tables["golden_toad"]["target_band"] == [20, 60]
