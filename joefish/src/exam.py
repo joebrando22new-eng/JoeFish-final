@@ -52,7 +52,7 @@ class Exam:
             self.last_accepted = float(read.value)
             if read.reason == "anchor":
                 return True, "anchor confirmed"
-            if read.reason == "delta":
+            if read.reason in ("delta", "payout"):
                 self.state = "Armed"
                 return True, "armed on delta"
             return False, "awaiting delta"

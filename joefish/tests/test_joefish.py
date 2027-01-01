@@ -180,9 +180,11 @@ def test_ocr_validation_gates():
     r_same = v.read(_frame_digits("500"), rect, 500.0, 500.0, 1.0)
     assert r_same.confirmed is False and r_same.reason == "unconfirmed 0.00"
 
-    # Sudden >25% jump refused; exact stake delta confirmed; blank crop refused
-    r_jump = v.read(_frame_digits("999"), rect, 500.0, 500.0, 1.0)
+    # Implausible jump refused (>25x); large-but-plausible win confirms as payout; exact stake delta confirmed; blank crop refused
+    r_jump = v.read(_frame_digits("99999"), rect, 500.0, 500.0, 1.0)
     assert r_jump.confirmed is False and r_jump.reason == "jump"
+    r_win = v.read(_frame_digits("999"), rect, 500.0, 500.0, 1.0)
+    assert r_win.confirmed is True and r_win.reason == "payout"
     r_delta = v.read(_frame_digits("499"), rect, 500.0, 500.0, 1.0)
     assert r_delta.confirmed is True and r_delta.value == 499.0 and r_delta.reason == "delta"
     r_blank = v.read(_make_playfield(), rect, 500.0, 500.0, 1.0)

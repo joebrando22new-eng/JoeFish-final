@@ -28,7 +28,7 @@ def features(t, W, H, cannon, contest, wager, class_rate, now):
                     / 25.0,
                 ),
             ),
-            min(1.0, (now - t.last_seen) / 3.0),
+            min(1.0, (now - getattr(t, "last_seen", now)) / 3.0),
             min(1.0, contest / 4.0),
             min(1.0, wager / 5.0),
             class_rate,

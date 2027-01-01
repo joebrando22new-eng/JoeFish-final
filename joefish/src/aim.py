@@ -2,6 +2,10 @@
 import math
 from learn import features
 
+# Duty compares select()'s top score against ev_floor; clamp so the floor is a
+# stable selectivity knob instead of tracking an unbounded score.
+SCORE_CEILING = 2.0
+
 
 class Aimer:
     def __init__(
@@ -45,10 +49,21 @@ class Aimer:
         v = self.value_of(t)
         return float(band[0]) <= v <= float(band[1])
 
+    def _band_or_boosted(self, t, params):
+        """Band is a preference, not a gate: anything the jackpot or habit
+        model has boosted stays selectable even when its value is outside
+        the band, or the boost could never reach a target."""
+        if self.in_band(t, params):
+            return True
+        if (params or {}).get("jackpot_boost", {}).get(t.cls, 1.0) > 1.0:
+            return True
+        return self.book.class_boost().get(t.cls, 1.0) > 1.0
+
     def score(self, t, params, now):
         if not self.in_band(t, params):
-            return 0.0
-        if t.cls not in params["allow"] or now - t.last_seen > 0.4:
+            if not self._band_or_boosted(t, params):
+                return 0.0
+        if t.cls not in params["allow"] or now - getattr(t, "last_seen", now) > 0.4:
             return 0.0
         x = features(
             t, self.W, self.H, self.anchor, 0.0, self.wager_fn(), self.model.rate(t.cls), now
@@ -58,18 +73,20 @@ class Aimer:
             (t.center[0] - self.anchor[0]) * t.velocity[0]
             + (t.center[1] - self.anchor[1]) * t.velocity[1]
         ) > 0
-        s *= 1.0 + self.book.get("radial_pref") * (1 if toward else -1)
-        s *= 1.0 + self.book.get("dist_pref") * (1.0 - x[3])
+        s *= 1.0 + float(self.book.get("radial_pref") or 0.0) * (1 if toward else -1)
+        s *= 1.0 + float(self.book.get("dist_pref") or 0.0) * (1.0 - x[3])
         s *= self.book.class_boost().get(t.cls, 1.0)
         s *= params["priority"].get(t.cls, 1.0)
         s *= params.get("jackpot_boost", {}).get(t.cls, 1.0)
-        return s
+        # Duty compares this against ev_floor; clamp so the floor means
+        # something stable instead of tracking an unbounded score.
+        return max(0.0, min(SCORE_CEILING, s))
 
     def select(self, tracks, params, now):
         if not tracks:
             self.current = None
             return None, "no tracks"
-        eligible = [t for t in tracks if self.in_band(t, params)]
+        eligible = [t for t in tracks if self._band_or_boosted(t, params)]
         if not eligible:
             self.current = None
             band = (params or {}).get("target_band") or self.target_band
@@ -99,4 +116,5 @@ class Aimer:
         return pick
 
     def should_abandon(self, now):
-        return self.current is not None and now - self.since > self.book.get("commit_s") * 1.6
+        commit = float(self.book.get("commit_s") or 0.6)
+        return self.current is not None and now - self.since > commit * 1.6

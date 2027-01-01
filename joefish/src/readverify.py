@@ -7,7 +7,11 @@ import numpy as np
 import prep
 
 SUFFIX = {"K": 1_000, "M": 1_000_000, "B": 1_000_000_000}
-MARGIN_MIN = 0.10
+SEPARATORS = {",", " ", "'"}
+MARGIN_MIN = 0.35
+# A win above this multiple of the last accepted balance is implausible and
+# almost certainly an OCR misread; below it, accept it as a payout.
+JUMP_MULT = 25.0
 
 
 @dataclass
@@ -44,7 +48,7 @@ def _match(glyph, tmpl):
     g = cv2.resize(glyph, (20, 28))
     best, label = -1.0, ""
     for k, t in tmpl.items():
-        r = float(cv2.matchTemplate(g, cv2.resize(t, (20, 28)), cv2.TM_CCOEFF_NORMED).max())
+        r = float(cv2.matchTemplate(g, t, cv2.TM_CCOEFF_NORMED).max())
         if r > best:
             best, label = r, k
     return label, best
@@ -54,11 +58,16 @@ def parse(glyphs):
     mult, g = 1.0, list(glyphs)
     if g and g[-1] in SUFFIX:
         mult, g = SUFFIX[g.pop()], g
-    s = "".join(g)
-    if not s or len(s) > 12:
+    g = [ch for ch in g if ch not in SEPARATORS]
+    if "." in g:
+        whole, _, frac = "".join(g).partition(".")
+        s, div = whole + frac, 10 ** len(frac)
+    else:
+        s, div = "".join(g), 1
+    if not s or not s.isdigit() or len(s) > 12:
         return float("nan")
     try:
-        return float(s) * mult
+        return float(s) * mult / div
     except ValueError:
         return float("nan")
 
@@ -67,7 +76,11 @@ class Verifier:
     """Two decoders, causally independent: offset crop + adaptive vs plain + Otsu."""
 
     def __init__(self, ladder, digits_dir=None):
-        self.tmpl = _templates(digits_dir)
+        # Templates are fixed-size at match time; resizing them per glyph per
+        # frame is pure waste.
+        self.tmpl = {
+            k: cv2.resize(v, (20, 28)) for k, v in _templates(digits_dir).items()
+        }
         self.ladder = ladder
 
     def read(self, frame, box, anchor, last_accepted, last_stake):
@@ -121,20 +134,28 @@ class Verifier:
         if value < 0:
             return Read(False, 0.0, "negative")
 
-        if not last_accepted:
+        if last_accepted is None:
             if anchor is not None and abs(value - anchor) <= 0.01:
                 return Read(True, value, "anchor")
             delta = value - (anchor or 0.0)
             msg = "unconfirmed 0.00" if abs(delta) < 0.005 else f"unconfirmed {delta:+.2f}"
             return Read(False, 0.0, msg)
 
-        if value > last_accepted and abs(value - last_accepted) / last_accepted > 0.25:
+        if last_accepted > 0 and value > last_accepted * JUMP_MULT:
             return Read(False, 0.0, "jump")
 
         delta = value - last_accepted
-        if last_stake and last_stake > 0 and abs(delta + last_stake) <= 0.01:
+        # Tolerance scales with balance but is capped to avoid false-arming at
+        # high balances (caveat). It must still allow a stake fully rounded away
+        # by an integer display.
+        balance = max(abs(last_accepted), 1.0)
+        tol = max(0.01, 0.005 * balance)
+        if last_stake and last_stake > 0:
+            tol = max(0.01, min(tol, 0.25 * float(last_stake)))
+            tol = max(tol, min(float(last_stake), 0.5))
+        if last_stake and last_stake > 0 and abs(delta + last_stake) <= tol:
             return Read(True, value, "delta")
-        if 0 < delta <= last_accepted * 0.25:
+        if 0 < delta <= max(abs(last_accepted), 1.0) * JUMP_MULT:
             return Read(True, value, "payout")
         msg = "unconfirmed 0.00" if abs(delta) < 0.005 else f"unconfirmed {delta:+.2f}"
         return Read(False, 0.0, msg)

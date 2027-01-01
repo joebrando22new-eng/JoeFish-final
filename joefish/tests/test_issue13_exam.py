@@ -9,7 +9,7 @@ from readverify import Read
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_exam_state_machine_all_transitions_and_arm_on_delta_only():
+def test_exam_state_machine_transitions_and_arm_on_confirmed_change():
     ex = Exam()
     assert ex.state == "Idle"
     assert ex.can_fire(1.0, 1500.0) == (False, "exam idle")
@@ -25,14 +25,9 @@ def test_exam_state_machine_all_transitions_and_arm_on_delta_only():
     assert ex.state == "Anchored"
     assert ex.can_fire(1.1, 1500.0) == (False, "exam anchored awaiting delta")
 
-    # Confirmed payout read without delta stays Anchored
+    # Confirmed payout read arms (upward confirmed change is evidence of a live read).
     ok_p, reason_p = ex.on_read(Read(True, 2010.0, "payout"), 1.2, min_stake=0.10)
-    assert ok_p is False and reason_p == "awaiting delta"
-    assert ex.state == "Anchored"
-
-    # Confirmed delta read transitions Anchored -> Armed
-    ok_d, reason_d = ex.on_read(Read(True, 1999.0, "delta"), 1.5, min_stake=0.10)
-    assert ok_d is True and reason_d == "armed on delta"
+    assert ok_p is True and reason_p == "armed on delta"
     assert ex.state == "Armed"
 
     # Armed -> Firing
