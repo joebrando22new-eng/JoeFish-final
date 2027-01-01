@@ -94,18 +94,30 @@ def get_cfg():
 @app.put("/api/config")
 def put_cfg(patch: dict = Body(...)):
     cfg = load("config.yaml")
+    ignored = []
     for k, v in patch.items():
         if k in cfg:
             if isinstance(cfg[k], dict) and isinstance(v, dict):
-                cfg[k] = {**cfg[k], **v}
+                unknown = [f"{k}.{nk}" for nk in v if nk not in cfg[k]]
+                if unknown:
+                    ignored.extend(unknown)
+                cfg[k] = {**cfg[k], **{nk: nv for nk, nv in v.items() if nk in cfg[k]}}
             else:
                 cfg[k] = v
+        else:
+            # Unknown top-level keys were silently dropped before, so a UI knob
+            # with no backing config key (e.g. coach.*) saved as a no-op.
+            ignored.append(k)
     try:
         cfg = ensure_valid_config(with_defaults(cfg))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     save("config.yaml", cfg)
-    return {"ok": True}
+    out = {"ok": True}
+    if ignored:
+        out["ignored"] = ignored
+        out["warning"] = "unknown config keys were not applied"
+    return out
 
 
 def _tables_dir():

@@ -247,7 +247,20 @@ const silentLogger = { warn() {}, error() {} };
   // ---- Validation lib: tank caps, report-path confinement, rate limiter
   {
     const v = require('../../app/electron/lib/validation.cjs');
+    // Class set must match the rules spec exactly; drift here means the
+    // daemon coerces unknown labels to `min` with no diagnostic.
+    const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'shared', 'rules-spec.json'), 'utf8'));
+    assert.deepStrictEqual(
+      [...v.VALID_CLASSES].sort(),
+      Object.keys(spec.classes).sort(),
+      'VALID_CLASSES must match shared/rules-spec.json'
+    );
     assert.deepStrictEqual(v.sanitizeTank('nope'), []);
+    // mu/sigma must be clamped to safe ranges; a negative mu makes every fish
+    // look killable in the daemon (p_kill ~ 1) and drives sustained firing.
+    const nasty = v.sanitizeTank([{ fid: 1, cls: 'min', odds: 2, x: 0, y: 0, mu: -1e9, sigma: 1e300 }]);
+    assert.strictEqual(nasty[0].mu, 0, 'negative mu clamped');
+    assert.strictEqual(nasty[0].sigma, 1000000, 'enormous sigma clamped');
     assert.strictEqual(v.sanitizeTank([{ fid: 1, cls: 'bogus', odds: 'x', x: 1.6, y: 2 }])[0].cls, 'min');
     const many = Array.from({ length: 600 }, (_, i) => ({ fid: i, cls: 'min', odds: 2, x: 0, y: 0 }));
     assert.strictEqual(v.sanitizeTank(many).length, 500);
@@ -267,8 +280,11 @@ const silentLogger = { warn() {}, error() {} };
     fg.record(v1);
     // Same (weapon,target) pair inside the LASER cooldown (6000ms): refused.
     assert.strictEqual(fg.check({ targetId: 42, weapon: 'LASER' }, 2000).ok, false);
-    // Different target, same weapon: pair-keyed, not globally blocked.
-    assert.strictEqual(fg.check({ targetId: 43, weapon: 'LASER' }, 2000).ok, true);
+    // Different target, same weapon: the weapon recharge also binds, so a
+    // stream of shots at distinct targets cannot bypass the LASER cooldown.
+    const v2 = fg.check({ targetId: 43, weapon: 'LASER' }, 2000);
+    assert.strictEqual(v2.ok, false);
+    assert.strictEqual(v2.error, 'WEAPON_COOLDOWN');
     // Unattributed shots fall back to the weapon-level cooldown.
     assert.strictEqual(fg.check({ targetId: null, weapon: 'LASER' }, 2000).ok, false);
     assert.strictEqual(fg.check({ targetId: 42, weapon: 'LASER' }, 7000).ok, true);
@@ -278,6 +294,33 @@ const silentLogger = { warn() {}, error() {} };
     fg2.record(s1);
     assert.strictEqual(fg2.check({ targetId: 9, weapon: 'STANDARD' }, 8119).ok, false);
     assert.strictEqual(fg2.check({ targetId: 9, weapon: 'STANDARD' }, 8120).ok, true);
+    // The renderer wire format is `weaponId`; it must hit the same cooldown table.
+    const fg3 = new v.FireGuard(120);
+    const w1 = fg3.check({ targetId: 5, weaponId: 'CHAIN_LIGHTNING' }, 1000);
+    assert.strictEqual(w1.ok, true);
+    fg3.record(w1);
+    // 20s CHAIN_LIGHTNING cooldown: 1.2s later both pair and weapon refuse.
+    const w2 = fg3.check({ targetId: 5, weaponId: 'CHAIN_LIGHTNING' }, 2200);
+    assert.strictEqual(w2.ok, false);
+    assert.strictEqual(w2.error, 'TARGET_REFIRE_COOLDOWN');
+    const w3 = fg3.check({ targetId: 99, weaponId: 'CHAIN_LIGHTNING' }, 2200);
+    assert.strictEqual(w3.ok, false);
+    assert.strictEqual(w3.error, 'WEAPON_COOLDOWN');
+    // Unknown weapons fall back to the bare minimum interval.
+    const fg4 = new v.FireGuard(120);
+    const u1 = fg4.check({ targetId: 1, weaponId: 'MYSTERY' }, 1000);
+    assert.strictEqual(u1.ok, true);
+    fg4.record(u1);
+    assert.strictEqual(fg4.check({ targetId: 2, weaponId: 'MYSTERY' }, 1119).ok, false);
+    assert.strictEqual(fg4.check({ targetId: 2, weaponId: 'MYSTERY' }, 1120).ok, true);
+    // Burst over many distinct targets cannot grow the maps unbounded.
+    const fg5 = new v.FireGuard(0);
+    for (let t = 0; t < 2000; t += 1) {
+      const vv = fg5.check({ targetId: t, weapon: 'STANDARD' }, t);
+      fg5.record(vv);
+    }
+    assert.ok(fg5._byPair.size <= 512, 'pair map must stay bounded');
+    assert.ok(fg5._byWeapon.size <= 512, 'weapon map must stay bounded');
     console.log('OK validation lib');
   }
 
@@ -530,6 +573,58 @@ const silentLogger = { warn() {}, error() {} };
     const r1 = await first;
     assert.strictEqual(r1.marker, 'first');
     console.log('OK bridge-client protocol-v2 id matching');
+  }
+
+  // ---- Version drift guard: daemon/renderer/package must agree with VERSION
+  {
+    const version = fs.readFileSync(path.join(__dirname, '..', '..', 'VERSION'), 'utf8').trim();
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'package.json'), 'utf8'));
+    assert.strictEqual(pkg.version, version, 'app/package.json must match VERSION');
+    const daemonSrc = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'engine-daemon', 'src', 'daemon.py'),
+      'utf8'
+    );
+    const m = daemonSrc.match(/DAEMON_VERSION\s*=\s*"([^"]+)"/);
+    assert.strictEqual(m && m[1], version, 'daemon DAEMON_VERSION must match VERSION');
+    const bridgeSrc = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'app', 'dist', 'assets', 'section3-bridge.js'),
+      'utf8'
+    );
+    const mv = bridgeSrc.match(/this\.version\s*=\s*"([^"]+)"/);
+    assert.strictEqual(mv && mv[1], version, 'section3-bridge.js version must match VERSION');
+    console.log('OK version drift guard');
+  }
+
+  // ---- main.cjs fire-path guards: source pins for test-shot/fire-shot wiring
+  {
+    const mainSrc = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'app', 'electron', 'main.cjs'),
+      'utf8'
+    );
+    const testShot = mainSrc.slice(mainSrc.indexOf("handleApp('desktop:test-shot'"));
+    const fireShot = mainSrc.slice(mainSrc.indexOf("handleApp('desktop:fire-shot'"));
+    // C1/H3: test-shot is real input injection - it must check BEFORE firing
+    // and record the SAME verdict afterwards (no undefined `guard`).
+    assert.ok(/const guard = fireGuard\.check\(/.test(testShot), 'test-shot must call fireGuard.check');
+    assert.ok(/fireGuard\.record\(guard\)/.test(testShot), 'test-shot must record its own guard verdict');
+    // H4: the automated path never holds the button down.
+    assert.ok(
+      !/sanitizeShotPayload\([^)]*mode:\s*'HOLD_TRACK'/.test(fireShot),
+      'fire-shot must not default to hold mode'
+    );
+    assert.ok(fireShot.includes('safeTapMode'), 'fire-shot coerces unsafe hold modes to CURSOR_PRESERVE');
+    assert.ok(
+      /mode:\s*safeTapMode/.test(fireShot),
+      'fire-shot must pass the coerced mode to the bridge'
+    );
+    // H2: forced command identity cannot be overridden by the renderer payload.
+    for (const name of ['engine:step', 'engine:eval', 'engine:sim', 'engine:prune', 'engine:verdict', 'engine:reset']) {
+      const h = mainSrc.slice(mainSrc.indexOf(`handleApp('${name}'`));
+      const next = h.indexOf('handleApp(');
+      const body = next > 0 ? h.slice(0, next) : h;
+      assert.ok(!/cmd:\s*'[a-z-]+',\s*\.\.\./.test(body), `${name}: forced cmd must not be overridden by spread`);
+    }
+    console.log('OK main.cjs fire-path guard pins');
   }
 
   console.log('\nALL UNIT TESTS PASSED');

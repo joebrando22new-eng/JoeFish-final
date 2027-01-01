@@ -48,7 +48,7 @@ let trace = [];
   const ping = await daemon.request({ cmd: 'ping' });
   if (!ping.ok || !ping.pong) throw new Error('ping failed: ' + JSON.stringify(ping));
   console.log('daemon ping ok, version:', ping.version);
-  if (ping.version !== '2.0.3') throw new Error('Unexpected daemon version: ' + ping.version);
+  if (ping.version !== '2.0.7') throw new Error('Unexpected daemon version: ' + ping.version);
 
   const st = await daemon.request({ cmd: 'selftest' }, 120000);
   if (!st.ok) throw new Error('daemon selftest failed: ' + JSON.stringify(st));

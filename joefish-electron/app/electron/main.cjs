@@ -652,7 +652,18 @@ function createMainWindow() {
 
   mainWindow.on('close', () => saveWindowState());
 
+  // Renderer crash or main-window teardown must not leave the mouse button
+  // down: release input immediately (Hard Rule #6 applies here too).
+  mainWindow.webContents.on('render-process-gone', (_event, _details) => {
+    try {
+      bridgeClient.send({ cmd: 'release' }, 500).catch(() => {});
+    } catch {}
+  });
+
   mainWindow.on('closed', () => {
+    try {
+      bridgeClient.send({ cmd: 'release' }, 500).catch(() => {});
+    } catch {}
     mainWindow = null;
   });
 
@@ -1019,13 +1030,24 @@ app.whenReady().then(() => {
 
   handleApp('desktop:fire-shot', async (_event, payload = {}) => {
     const rawPayload = payload && typeof payload === 'object' ? payload : {};
-    payload = sanitizeShotPayload(rawPayload, { normX: 0.5, normY: 0.45, dwellMs: 28, jitterPx: 2.0, mode: 'HOLD_TRACK' });
+    payload = sanitizeShotPayload(rawPayload, { normX: 0.5, normY: 0.45, dwellMs: 28, jitterPx: 2.0, mode: 'CURSOR_PRESERVE' });
     const fireNow = Date.now();
     if (fireNow - lastFireAt < 25) return { ok: false, error: 'FIRE_RATE_LIMITED', totalNativeShotsDispatched };
-    const guard = fireGuard.check({ targetId: rawPayload.targetId ?? null, weapon: rawPayload.weapon ?? null }, fireNow);
+    // The renderer sends `weaponId`; accept `weapon` too. Either resolves the
+    // per-weapon cooldown table in FireGuard.
+    const guard = fireGuard.check(
+      { targetId: rawPayload.targetId ?? null, weapon: rawPayload.weapon ?? rawPayload.weaponId ?? null },
+      fireNow
+    );
     if (!guard.ok) return { ok: false, error: guard.error, totalNativeShotsDispatched };
     lastFireAt = fireNow;
-    mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'fire-shot', targetId: rawPayload.targetId ?? null, weapon: rawPayload.weapon ?? null });
+    // Never let the automated path hold the button down: HOLD_TRACK is an
+    // honoured-unsafe mode (see test-shot). H3-safe tap only.
+    const safeTapMode =
+      payload.mode === 'HOLD_TRACK' || payload.mode === 'CUSUM_RULES_AUTO'
+        ? 'CURSOR_PRESERVE'
+        : (payload.mode || 'CURSOR_PRESERVE');
+    mainLogger.event('fire-attempt', { mode: safeTapMode, channel: 'fire-shot', targetId: rawPayload.targetId ?? null, weapon: rawPayload.weapon ?? rawPayload.weaponId ?? null });
     const res = await bridgeClient.send({
       cmd: 'fire',
       hwnd: lastPickedSource.hwnd || 0,
@@ -1037,7 +1059,7 @@ app.whenReady().then(() => {
       normY: typeof payload.normY === 'number' ? payload.normY : 0.45,
       turretNormX: typeof payload.turretNormX === 'number' ? payload.turretNormX : 0.5,
       turretNormY: typeof payload.turretNormY === 'number' ? payload.turretNormY : 0.9,
-      mode: payload.mode === 'CUSUM_RULES_AUTO' ? 'CURSOR_PRESERVE' : (payload.mode || 'HOLD_TRACK'),
+      mode: safeTapMode,
       dwellMs: typeof payload.dwellMs === 'number' ? payload.dwellMs : 28,
       jitterPx: typeof payload.jitterPx === 'number' ? payload.jitterPx : 2.0,
       safeDeckClip: payload.safeDeckClip !== false,
@@ -1058,6 +1080,14 @@ app.whenReady().then(() => {
     payload = sanitizeShotPayload(payload, { normX: 0.5, normY: 0.44, dwellMs: 30, jitterPx: 0, mode: 'CURSOR_PRESERVE' });
     const testNow = Date.now();
     if (testNow - lastFireAt < 25) return { ok: false, error: 'FIRE_RATE_LIMITED', totalNativeShotsDispatched };
+    // Test shots are real input injection: they honour the same per-target and
+    // per-weapon cooldowns as desktop:fire-shot. The check happens BEFORE the
+    // native shot; the verdict is recorded after a successful dispatch below.
+    const guard = fireGuard.check(
+      { targetId: payload.targetId ?? null, weapon: payload.weapon ?? payload.weaponId ?? null },
+      testNow
+    );
+    if (!guard.ok) return { ok: false, error: guard.error, totalNativeShotsDispatched };
     lastFireAt = testNow;
     mainLogger.event('fire-attempt', { mode: payload.mode, channel: 'test-shot' });
     const safeTapMode =
@@ -1154,14 +1184,21 @@ app.whenReady().then(() => {
     if (!r.ok) out.stderrTail = engineClient.getStderrTail();
     return out;
   });
-  handleApp('engine:reset', async (_event, payload = {}) => engineClient.send({ cmd: 'reset', ...payload }, 15000));
+  handleApp('engine:reset', async (_event, payload = {}) => {
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const { cmd: _cmd, stateDir: _stateDir, ...rest } = p;
+    return engineClient.send({ ...rest, cmd: 'reset' }, 15000);
+  });
   handleApp('engine:step', async (_event, payload = {}) => {
     if (!engineStepLimiter.tryAcquire()) return { ok: false, error: 'ENGINE_STEP_RATE_LIMITED' };
     const p = payload && typeof payload === 'object' ? payload : {};
+    const { cmd: _cmd, stateDir: _stateDir, ...rest } = p;
     return engineClient.send(
       {
+        // Spread first so the forced command identity cannot be overridden by
+        // the renderer payload (cmd/stateDir are pinned here and by the client).
+        ...rest,
         cmd: 'step',
-        ...p,
         tank: validation.sanitizeTank(p.tank),
         observedDmg: validation.sanitizeObservedDmg(p.observedDmg),
         flashes: validation.sanitizeFlashes(p.flashes),
@@ -1171,24 +1208,28 @@ app.whenReady().then(() => {
   });
   handleApp('engine:eval', async (_event, payload = {}) => {
     const p = payload && typeof payload === 'object' ? payload : {};
-    return engineClient.send({ cmd: 'eval', ...p, tank: validation.sanitizeTank(p.tank) }, 15000);
+    const { cmd: _cmd, stateDir: _stateDir, ...rest } = p;
+    return engineClient.send({ ...rest, cmd: 'eval', tank: validation.sanitizeTank(p.tank) }, 15000);
   });
   handleApp('engine:prune', async (_event, payload = {}) => {
     const p = payload && typeof payload === 'object' ? payload : {};
-    return engineClient.send({ cmd: 'prune', ...p, nMin: validation.clampInt(p.nMin, 50, 1, 100000) }, 30000);
+    const { cmd: _cmd, stateDir: _stateDir, ...rest } = p;
+    return engineClient.send({ ...rest, cmd: 'prune', nMin: validation.clampInt(p.nMin, 50, 1, 100000) }, 30000);
   });
   handleApp('engine:verdict', async (_event, payload = {}) => {
     const p = payload && typeof payload === 'object' ? payload : {};
     const reportPath = validation.resolveReportPath(engineStateDir(), p.reportPath);
     if (!reportPath) return { ok: false, error: 'REPORT_PATH_OUTSIDE_STATE_DIR' };
-    return engineClient.send({ cmd: 'verdict', ...p, reportPath }, 15000);
+    const { cmd: _cmd, stateDir: _stateDir, ...rest } = p;
+    return engineClient.send({ ...rest, cmd: 'verdict', reportPath }, 15000);
   });
   handleApp('engine:sim', async (_event, payload = {}) => {
     const p = payload && typeof payload === 'object' ? payload : {};
     const reportPath = validation.resolveReportPath(engineStateDir(), p.reportPath);
     if (!reportPath) return { ok: false, error: 'REPORT_PATH_OUTSIDE_STATE_DIR' };
+    const { cmd: _cmd, stateDir: _stateDir, ...rest } = p;
     return engineClient.send(
-      { cmd: 'sim', ...p, reportPath, ticks: validation.clampInt(p.ticks, 4000, 1, 20000) },
+      { ...rest, cmd: 'sim', reportPath, ticks: validation.clampInt(p.ticks, 4000, 1, 20000) },
       120000
     );
   });

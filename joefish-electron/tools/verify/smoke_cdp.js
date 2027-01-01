@@ -213,7 +213,7 @@ fs.writeFileSync(
     };
     if (val.sandboxed !== true) fail('preload context is not sandboxed');
     if (!val.csp || !val.csp.includes("script-src 'self'")) fail('CSP header missing/weak: ' + val.csp);
-    if (!val.diagnostics || !val.diagnostics.app || val.diagnostics.app.version !== '2.0.3')
+    if (!val.diagnostics || !val.diagnostics.app || val.diagnostics.app.version !== '2.0.7')
       fail('diagnostics: ' + JSON.stringify(val.diagnostics && val.diagnostics.app));
     if (!val.diagnostics.bridge || !String(val.diagnostics.bridge.sha256 || '').toLowerCase().startsWith('2d0f32c7'))
       fail('diagnostics bridge hash not pinned');
@@ -238,7 +238,7 @@ fs.writeFileSync(
     if (val.bridgeStatus.ok !== true || val.bridgeStatus.available !== true)
       fail('bridge status: ' + JSON.stringify(val.bridgeStatus));
     if (val.bridgeStatus.totalNativeShotsDispatched !== 0) fail('unexpected native shots dispatched!');
-    if (val.engineStatus.ok !== true || val.appVersionFromStatus !== '2.0.3') fail('engine status / appVersion 2.0.3');
+    if (val.engineStatus.ok !== true || val.appVersionFromStatus !== '2.0.7') fail('engine status / appVersion 2.0.7');
     if (val.engineSelftest.ok !== true)
       fail('engine selftest: ' + JSON.stringify(val.engineSelftest).slice(0, 800));
     if (!val.engineVerdictMissing || val.engineVerdictMissing.ok !== false) fail('verdict fail-closed');

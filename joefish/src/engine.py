@@ -191,12 +191,25 @@ class Engine:
     def panic(self):
         """Hard Rule #6: Release the mouse BEFORE stopping anything else."""
         ctl, loop = self._ctl, self.loop
-        if ctl is not None and loop is not None and loop.is_running():
-            try:
-                fut = asyncio.run_coroutine_threadsafe(ctl.fire_off(), loop)
-                fut.result(timeout=0.5)
-            except Exception:
-                pass
+        if ctl is not None:
+            # Synchronous first: arm the halt so an in-flight hold loop exits on
+            # its own even if the loop never runs fire_off below.
+            ctl._halt = True
+            if loop is not None and loop.is_running():
+                coro = ctl.fire_off()
+                fut = None
+                try:
+                    fut = asyncio.run_coroutine_threadsafe(coro, loop)
+                    fut.result(timeout=0.5)
+                except Exception:
+                    # Second line: fire_off itself is exception-proof, but if the
+                    # loop wedged and the coroutine never ran, re-arm and record.
+                    ctl._halt = True
+                    ctl.release_failures += 1
+                    if fut is None:
+                        # Scheduling itself failed: close the never-started
+                        # coroutine instead of leaking it.
+                        coro.close()
         self.stop_evt.set()
 
     def can_redeem(self, amount, now=None):

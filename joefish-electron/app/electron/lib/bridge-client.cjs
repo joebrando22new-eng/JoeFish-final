@@ -75,6 +75,14 @@ class BridgeClient {
     this._scheduleBackoff(proc);
     if (proc) {
       try {
+        // Best-effort input release before teardown: the helper may be killed
+        // mid-press (command timeout), and a stuck button must never survive a
+        // bridge restart. Same contract as stopGracefully().
+        proc.stdin.write('{"cmd":"release"}\n');
+      } catch {
+        // ignore
+      }
+      try {
         proc.stdin.end();
       } catch {
         // ignore

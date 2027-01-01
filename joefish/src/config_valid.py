@@ -1,9 +1,10 @@
 """Fail-closed configuration defaults and validation for config.yaml."""
 from copy import deepcopy
+from typing import Any
 
 CONFIG_VERSION = 1
 
-DEFAULTS = {
+DEFAULTS: dict[str, Any] = {
     "config_version": 1,
     "url": "https://dragonfury.club",
     "profile_dir": "./chrome-profile",
@@ -156,8 +157,10 @@ def with_defaults(cfg: dict | None) -> dict:
         return out
     cfg, _notes = migrate(dict(cfg))
     for k, v in cfg.items():
-        if isinstance(out.get(k), dict) and isinstance(v, dict):
-            out[k].update(v)
+        cur = out.get(k)
+        if isinstance(cur, dict) and isinstance(v, dict):
+            cur.update(v)
+            out[k] = cur
         else:
             out[k] = deepcopy(v)
     return out
@@ -195,17 +198,12 @@ def validate_config(cfg: dict) -> list[str]:
     _validate_cdp(cfg.get("cdp"), e)
 
     vp = cfg.get("viewport")
-    if (
-        not isinstance(vp, (list, tuple))
-        or len(vp) != 2
-        or not (_is_int(vp[0]) and _is_int(vp[1]))
-        or vp[0] <= 0
-        or vp[1] <= 0
-    ):
+    vp_pair = vp if isinstance(vp, (list, tuple)) and len(vp) == 2 else None
+    if vp_pair is None or not all(_is_int(v) and v > 0 for v in vp_pair):
         e.append(f"viewport invalid: {vp!r}")
 
     fps = cfg.get("fps")
-    if not _is_int(fps) or not (1 <= fps <= 240):
+    if not isinstance(fps, int) or isinstance(fps, bool) or not (1 <= fps <= 240):
         e.append(f"fps out of range 1..240: {fps!r}")
 
     if not _is_num(cfg.get("bullet_speed_px_s")) or cfg["bullet_speed_px_s"] <= 0:

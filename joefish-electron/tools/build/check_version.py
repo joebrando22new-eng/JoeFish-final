@@ -40,7 +40,7 @@ def main() -> int:
     m = re.search(r'this\.version\s*=\s*"([^"]+)"', bridge)
     check("section3-bridge.js version", m.group(1) if m else None)
 
-    nsi = (ROOT / "installer" / "joefish-2.0.3.nsi").read_text(encoding="utf-8")
+    nsi = (ROOT / "installer" / f"joefish-{expected}.nsi").read_text(encoding="utf-8")
     m = re.search(r'!define APP_VERSION\s+"([^"]+)"', nsi)
     check("installer APP_VERSION default", m.group(1) if m else None)
 

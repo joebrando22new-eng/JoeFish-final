@@ -54,11 +54,11 @@ def test_env_example_and_documentation():
         "JOEFISH_PORT",
         "JOEFISH_DATA_DIR",
         "TESSERACT_CMD",
-        "VENICE_API_KEY",
-        "VENICE_MODEL",
+        "PLAYWRIGHT_BROWSERS_PATH",
     }
-    assert env_keys["VENICE_API_KEY"] == ""
-    assert env_keys["VENICE_MODEL"] == ""
+    # The Brain/Coach advisors were deleted; nothing reads VENICE_* any more.
+    assert "VENICE_API_KEY" not in env_keys
+    assert "VENICE_MODEL" not in env_keys
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     documented = set(re.findall(r"^\|\s*`([^`]+)`\s*\|", readme, flags=re.M))

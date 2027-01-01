@@ -75,7 +75,7 @@ Every leaf key in `config.yaml` and `src/config_valid.py` (`DEFAULTS`):
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` to override runtime paths, panel binding, or optional LLM credentials:
+Copy `.env.example` to `.env` to override runtime paths or panel binding:
 
 | Variable | Default | Effect |
 | --- | --- | --- |
@@ -84,5 +84,3 @@ Copy `.env.example` to `.env` to override runtime paths, panel binding, or optio
 | `JOEFISH_DATA_DIR` | `""` | Override writable directory for `config.yaml`, `profiles/`, models, habits, and logs. |
 | `TESSERACT_CMD` | `""` | Explicit path to `tesseract` executable (checked before `PATH` and standard install paths). |
 | `PLAYWRIGHT_BROWSERS_PATH` | `""` | Override Playwright Chromium cache directory (defaults to persistent `ms-playwright` cache, bypassing frozen `_MEI` temp folders). |
-| `VENICE_API_KEY` | `""` | Optional Venice AI API key enabling `Brain` and `Coach` vision advisors. |
-| `VENICE_MODEL` | `""` | Optional Venice AI model identifier paired with `VENICE_API_KEY`. |

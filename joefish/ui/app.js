@@ -43,7 +43,7 @@ setInterval(async () => {
 
 const TUNE = { fps: 1, bullet_speed_px_s: 10, hysteresis: .01, still_px: 1, reaction_ms: 1,
   "tremor.sigma_px": .1, "tremor.saccade_p": .01, "goal.fraction": .01, "goal.target": 10,
-  "goal.max_attempts": 1, "goal.max_spend": 10, "coach.every_s": 1, "jackpot.chase_ratio": .1 };
+  "goal.max_attempts": 1, "goal.max_spend": 10, "jackpot.chase_ratio": .1 };
 (async () => {
   const c = await api("/api/config");
   $("#tuneGrid").innerHTML = Object.keys(TUNE).map(k => {

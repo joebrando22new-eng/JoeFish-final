@@ -20,11 +20,16 @@ class Ledger:
         msg = str(reason or "").strip()
         if not msg:
             raise ValueError("refusal reason must be non-empty")
+        # `tick` carries the caller's clock (usually the monotonic loop clock)
+        # for ordering; `ts` is always wall-clock so persistence and the panel
+        # see one unit. Mixing the two made 'refusals' impossible to compare to
+        # the wall-clock 'ts' of summary rows.
         self.refusals.append(
             {
                 "stage": str(stage),
                 "reason": msg,
-                "ts": time.time() if now is None else float(now),
+                "ts": time.time(),
+                "tick": 0.0 if now is None else float(now),
             }
         )
         return self.refusals[-1]

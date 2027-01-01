@@ -39,10 +39,18 @@ if ($missing.Count -gt 0) {
     throw ("Installer payload incomplete: " + ($missing -join ', ') + "; run the Electron build first")
 }
 $bridgeHash = Get-Sha256Hex (Join-Path $outUnpacked 'resources\bin\joefish-win32-bridge.exe')
+# The pinned bridge hash lives in tool-hashes.json (single source of truth);
+# the literal below is only a fallback for trees without the hash file.
 $expectedBridgeHash = '2D0F32C7E40108D89833D0463A9A2DFCE900FF7EEB54E4BE6638C86642CB2B00'
+$toolHashesPath = Join-Path $root 'tools\bin\tool-hashes.json'
+if (Test-Path -LiteralPath $toolHashesPath) {
+    $toolHashes = Get-Content -LiteralPath $toolHashesPath -Raw | ConvertFrom-Json
+    if ($toolHashes.'resources-bin/joefish-win32-bridge.exe') {
+        $expectedBridgeHash = $toolHashes.'resources-bin/joefish-win32-bridge.exe'
+    }
+}
 if ($bridgeHash -ne $expectedBridgeHash) { throw "Bridge hash mismatch: $bridgeHash" }
 Write-Output "installer preflight OK: payload complete, bridge sha256 $bridgeHash"
-$toolHashesPath = Join-Path $root 'tools\bin\tool-hashes.json'
 if (Test-Path -LiteralPath $toolHashesPath) {
     $toolHashes = Get-Content -LiteralPath $toolHashesPath -Raw | ConvertFrom-Json
     $expectedMakensis = $toolHashes.'nsis/makensis.exe'

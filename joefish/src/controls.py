@@ -25,6 +25,7 @@ class Controls:
         self._halt = False
         self.shots_pressed = 0
         self.press_failures = 0
+        self.release_failures = 0
 
     def _gain(self):
         """Per-axis frame-to-reference scale from the adapter, clamped sane."""
@@ -91,16 +92,33 @@ class Controls:
             if self.firing:
                 try:
                     await self.a.release(*self.last)
+                except Exception:
+                    # Release is best effort and must not propagate: the shot
+                    # already charged the player and its spend must still be
+                    # accounted (a release blip must not fake a "press failed"
+                    # refusal). Counted for diagnostics.
+                    self.release_failures += 1
                 finally:
                     self.firing = False
             self._in_shot = False
         return ok
 
     async def fire_off(self):
-        """Safety release. Sets _halt so an in-flight aim_and_shot exits its hold loop."""
+        """Safety release. Sets _halt so an in-flight aim_and_shot exits its hold loop.
+
+        Never raises: this is the last line of Hard Rule #6 (release before
+        anything else stops), so a failing adapter release must not skip the
+        caller's teardown, leave `firing` latched, or mask the real error.
+        Failures are counted for the panic/diagnostics path.
+        """
         self._halt = True
-        if self.firing:
-            await self.a.release(*self.last)
+        try:
+            if self.firing:
+                try:
+                    await self.a.release(*self.last)
+                except Exception:
+                    self.release_failures += 1
+        finally:
             self.firing = False
 
     async def tap(self, key):
