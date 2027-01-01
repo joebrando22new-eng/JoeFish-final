@@ -515,7 +515,7 @@ class Engine:
         # Adapter may rescale rect when hooking to an existing Chrome window.
         scaled_hook = False
         actual = a.bounds() if hasattr(a, "bounds") else None
-        if actual and len(actual) == 4:
+        if actual and len(actual) == 4 and not getattr(a, "rect", None):
             ar = [int(v) for v in actual]
             if ar[2] > 0 and ar[3] > 0 and ar != list(prof["rect"]):
                 self.log(f"adapter rect -> {ar} (profile was {prof['rect']})")

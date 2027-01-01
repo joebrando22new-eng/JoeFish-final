@@ -63,6 +63,13 @@ Every leaf key in `config.yaml` and `src/config_valid.py` (`DEFAULTS`):
 | `allow_unprofiled` | `false` | `bool` | Allow shadow/dry observation (never live arming) on `status: unprofiled` tables. |
 | `auto_field` | `false` | `bool` | Pre-flight OCR check of the balance rect with negative controls; on refusal the bundled geometry is retained. |
 | `self_tune` | `false` | `bool` | 1+1 evolution over `ev_floor`, `min_gap_ms`, `max_per_sec`, `hysteresis`, `still_px`, scored on windowed wager-weighted RTP. |
+| `capture.mode` | `""` | `str` (`""`, `browser`, `window`, `adb`, `cdp`) | Capture backend override; empty follows `adapter`. |
+| `capture.rect` | `null` | `null` or `[x,y,w,h]` int | Capture crop in window/client pixels; `null` = full frame. |
+| `capture.ref` | `[768, 1024]` | `[w,h]` int >= 64 | Normalized reference frame for coords/calibration. |
+| `capture.normalize` | `true` | `bool` | Resize cropped frame to `capture.ref`. |
+| `cdp.port` | `9222` | `int` (`1..65535`) | Chrome DevTools port for CDP hook/probe. |
+| `cdp.url_match` | `""` | `str` | Optional URL/title substring to select the target tab. |
+| `cdp.timeout` | `3.0` | `float` (`0.2..30.0`) | CDP connect/probe timeout seconds. |
 
 ## Environment Variables
 

@@ -18,11 +18,23 @@ class Controls:
     def __init__(self, adapter, cfg, tremor):
         self.a, self.cfg, self.tremor = adapter, cfg, tremor
         self.firing, self.last = False, (0.0, 0.0)
+        self._last_ref = (0.0, 0.0)
         self._shot_lock = asyncio.Lock()
         self._in_shot = False
         self._halt = False
         self.shots_pressed = 0
         self.press_failures = 0
+
+    def _gain(self):
+        """Per-axis frame-to-reference scale from the adapter, clamped sane."""
+        try:
+            gx, gy = self.a.aim_gain
+            gx, gy = float(gx), float(gy)
+        except Exception:
+            return 1.0, 1.0
+        if not (gx > 0 and gy > 0):
+            return 1.0, 1.0
+        return gx, gy
 
     async def aim(self, x, y, still_px=None, _owner=False):
         # Never move the cursor while a shot is mid-press: some cabinets re-fire on move.
@@ -30,11 +42,15 @@ class Controls:
         if self._in_shot and not _owner:
             return
         thresh = self.cfg["still_px"] if still_px is None else still_px
-        if abs(x - self.last[0]) < thresh and abs(y - self.last[1]) < thresh:
+        # The threshold compares reference-space coords, so it stays meaningful
+        # across capture modes; only the move itself is scaled to physical px.
+        if abs(x - self._last_ref[0]) < thresh and abs(y - self._last_ref[1]) < thresh:
             return
         ox, oy = self.tremor.offset()
-        self.last = (x, y)
-        await self.a.move(x + ox, y + oy, held=self.firing)
+        gx, gy = self._gain()
+        self._last_ref = (x, y)
+        self.last = (x * gx + ox, y * gy + oy)
+        await self.a.move(self.last[0], self.last[1], held=self.firing)
 
     async def aim_and_shot(self, x, y, hold_s=0.08, still_px=None, *, _lock=True):
         """Atomically aim, press, hold for exactly `hold_s`, release. Returns True on press.

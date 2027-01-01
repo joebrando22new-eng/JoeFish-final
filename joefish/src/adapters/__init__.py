@@ -1,13 +1,16 @@
-from .browser import BrowserAdapter
-from .window import WindowAdapter
-from .adb import AdbAdapter
-from .cdp import CdpAdapter
+import importlib
+
+_MODES = {
+    "browser": (".browser", "BrowserAdapter"),
+    "window": (".window", "WindowAdapter"),
+    "adb": (".adb", "AdbAdapter"),
+    "cdp": (".cdp", "CdpAdapter"),
+}
 
 
 def make(kind):
-    return {
-        "browser": BrowserAdapter,
-        "window": WindowAdapter,
-        "adb": AdbAdapter,
-        "cdp": CdpAdapter,
-    }[kind]()
+    try:
+        module, cls = _MODES[kind]
+    except KeyError:
+        raise ValueError(f"unknown adapter {kind!r}; expected one of {sorted(_MODES)}") from None
+    return getattr(importlib.import_module(module, __name__), cls)()

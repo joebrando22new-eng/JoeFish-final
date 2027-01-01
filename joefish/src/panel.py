@@ -1,4 +1,5 @@
 """FastAPI control panel backend for JoeFi$h."""
+import asyncio
 import base64
 import inspect
 import json
@@ -148,7 +149,39 @@ def profile_list():
 
 @app.get("/api/windows")
 def list_windows():
-    return WindowAdapter.list_windows()
+    try:
+        return {"ok": True, "windows": WindowAdapter.list_windows()}
+    except Exception as exc:
+        return {"ok": False, "windows": [], "error": f"{type(exc).__name__}: {exc}"}
+
+
+async def _probe_attach(spec):
+    a = WindowAdapter()
+    await a.open(spec)
+    try:
+        img = await a.screenshot()
+        return {
+            "bytes": len(img),
+            "bounds": list(a.bounds()),
+            "gain": list(a.aim_gain),
+            "status": a.status(),
+        }
+    finally:
+        await a.close()
+
+
+@app.post("/api/attach")
+def attach(body: dict = Body(...)):
+    spec = {
+        "hwnd": body.get("hwnd"),
+        "window_title": body.get("title") or "",
+        "capture": (load("config.yaml").get("capture") or {}),
+        "fps": 30,
+    }
+    try:
+        return {"ok": True, **asyncio.run(_probe_attach(spec))}
+    except Exception as exc:
+        return {"ok": False, "stage": "attach", "error": f"{type(exc).__name__}: {exc}"}
 
 
 @app.get("/api/devices")
@@ -283,13 +316,12 @@ def run_costcal(slug: str):
 def start(body: dict = Body(...)):
     if eng.running():
         return {"ok": False, "error": "already running"}
-    eng.start(
-        bool(body.get("dry")),
-        body["adapter"],
-        body["spec"],
-        body["slug"],
-        anchor=body.get("anchor"),
-    )
+    spec = dict(body.get("spec") or {})
+    spec.setdefault("cdp", load("config.yaml").get("cdp") or {})
+    try:
+        eng.start(bool(body.get("dry")), body["adapter"], spec, body["slug"], anchor=body.get("anchor"))
+    except Exception as exc:
+        return {"ok": False, "stage": "start", "error": f"{type(exc).__name__}: {exc}"}
     return {"ok": True}
 
 
@@ -312,6 +344,12 @@ def status():
     out["running"] = eng.running()
     out["firing"] = bool(eng._ctl.firing) if eng._ctl is not None else False
     out["paused"] = eng.paused
+    a = getattr(eng, "adapter", None)
+    if a is not None and hasattr(a, "status"):
+        try:
+            out["capture"] = a.status()
+        except Exception:
+            pass
     logs = []
     while not eng.events.empty():
         logs.append(eng.events.get_nowait())

@@ -258,7 +258,7 @@ class CdpAdapter(Adapter):
 
     async def open(self, spec):
         cap = (spec or {}).get("capture") or {}
-        cdp_cfg = cap.get("cdp") or {}
+        cdp_cfg = spec.get("cdp") or cap.get("cdp") or {}
         ref = cap.get("ref") or spec.get("viewport") or [768, 1024]
         self._ref = tuple(int(v) for v in ref)
         self.vw, self.vh = int(self._ref[0]), int(self._ref[1])

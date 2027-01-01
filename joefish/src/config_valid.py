@@ -52,6 +52,8 @@ DEFAULTS = {
     "allow_unprofiled": False,
     "auto_field": False,
     "self_tune": False,
+    "capture": {"mode": "", "rect": None, "ref": [768, 1024], "normalize": True},
+    "cdp": {"port": 9222, "url_match": "", "timeout": 3.0},
 }
 
 ADAPTERS = ("browser", "window", "adb", "cdp")
@@ -63,6 +65,67 @@ def _is_int(v) -> bool:
 
 def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _validate_capture(cap, adapter, e):
+    if not isinstance(cap, dict):
+        e.append("capture must be a mapping")
+        return
+    mode = cap.get("mode") or adapter
+    if mode not in ADAPTERS:
+        e.append(f"capture.mode {mode!r} not in {ADAPTERS}")
+    if cap.get("mode") and adapter and cap["mode"] != adapter:
+        e.append(f"capture.mode {cap['mode']!r} disagrees with adapter {adapter!r}")
+    ref = cap.get("ref") or [768, 1024]
+    if (
+        not isinstance(ref, (list, tuple))
+        or len(ref) != 2
+        or not all(_is_int(v) and v >= 64 for v in ref)
+    ):
+        e.append(f"capture.ref invalid: {ref!r}")
+        return
+    if not isinstance(cap.get("normalize"), bool):
+        e.append(f"capture.normalize must be bool: {cap.get('normalize')!r}")
+    rect = cap.get("rect")
+    if rect is None:
+        return
+    if (
+        not isinstance(rect, (list, tuple))
+        or len(rect) != 4
+        or not all(_is_int(v) and v >= 0 for v in rect)
+    ):
+        e.append(f"capture.rect invalid: {rect!r}")
+        return
+    if rect[2] < 64 or rect[3] < 64:
+        e.append(f"capture.rect too small: {rect[2]}x{rect[3]}")
+    if abs((rect[2] / rect[3]) / (ref[0] / ref[1]) - 1.0) > 0.02:
+        e.append(f"capture.rect aspect off reference by >2%: {rect[2]}x{rect[3]} vs {ref}")
+
+
+def _validate_cdp(c, e):
+    if not isinstance(c, dict):
+        e.append("cdp must be a mapping")
+        return
+    port = c.get("port", 9222)
+    if not _is_int(port) or not (1 <= port <= 65535):
+        e.append(f"cdp.port invalid: {port!r}")
+    if not isinstance(c.get("url_match", ""), str):
+        e.append(f"cdp.url_match must be a string: {c.get('url_match')!r}")
+    t = c.get("timeout", 3.0)
+    if not _is_num(t) or not (0.2 <= t <= 30.0):
+        e.append(f"cdp.timeout out of range 0.2..30: {t!r}")
+
+
+def capture_warnings(cfg: dict) -> list[str]:
+    """Non-fatal capture problems: the config loads, but capture will misbehave."""
+    cap = cfg.get("capture") or {}
+    mode = cap.get("mode") or cfg.get("adapter")
+    w = []
+    if mode == "window" and not cap.get("rect"):
+        w.append("capture.rect is unset; frames publish uncropped at native window size")
+    if mode == "window" and cap.get("normalize"):
+        w.append("capture.normalize with no rect has no effect")
+    return w
 
 
 def with_defaults(cfg: dict | None) -> dict:
@@ -105,6 +168,9 @@ def validate_config(cfg: dict) -> list[str]:
 
     if cfg.get("adapter") not in ADAPTERS:
         e.append(f"adapter {cfg.get('adapter')!r} not in {ADAPTERS}")
+
+    _validate_capture(cfg.get("capture"), cfg.get("adapter"), e)
+    _validate_cdp(cfg.get("cdp"), e)
 
     vp = cfg.get("viewport")
     if (

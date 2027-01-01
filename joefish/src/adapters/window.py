@@ -25,47 +25,78 @@ class WindowAdapter(Adapter):
                 ctypes.windll.user32.SetProcessDPIAware()
             except Exception:
                 pass
-        self.title = spec["window_title"]
-        # capture block (preferred) or legacy rect
+        self.title = spec.get("window_title") or ""
         self._load_capture(spec)
-        legacy_rect = spec.get("rect")
-        if self._capture_rect is None and legacy_rect:
-            self.rect = list(legacy_rect)
-        else:
-            self.rect = None
+        legacy = spec.get("rect")
+        if self.rect is None and legacy:
+            self.rect = [int(v) for v in legacy]
         self.hwnd = spec.get("hwnd") or self._find(self.title)
-        if not self.hwnd and sys.platform != "win32":
-            raise RuntimeError(f"window not found: {self.title}")
+        if not self.hwnd:
+            raise RuntimeError(f"window not found: {self.title!r}")
         self.img, self.ts, self._stop = None, 0.0, False
+        self.error = ""
         self._task = asyncio.create_task(self._pump(spec.get("fps", 30)))
+        self._task.add_done_callback(self._pump_done)
+
+    def _pump_done(self, task):
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            self.error = f"{type(exc).__name__}: {exc}"
+            self.ts = 0.0
 
     @staticmethod
     def list_windows():
+        """Every top-level window, ranked. Nothing is filtered out."""
         out = []
-        if sys.platform == "win32":
-            import win32gui
-
-            def cb(h, _):
-                if win32gui.IsWindowVisible(h) and win32gui.GetWindowText(h):
-                    out.append({"hwnd": h, "title": win32gui.GetWindowText(h)})
-
-            win32gui.EnumWindows(cb, None)
-        else:
+        if sys.platform != "win32":
             try:
                 import pygetwindow as gw
 
-                out = [
-                    {"hwnd": None, "title": w.title}
-                    for w in gw.getAllWindows()
-                    if w.title
-                ]
+                out = [{"hwnd": None, "title": w.title, "visible": True, "minimized": False,
+                        "cloaked": False, "w": 0, "h": 0, "pid": 0}
+                       for w in gw.getAllWindows() if w.title]
             except Exception:
                 pass
+            return sorted(out, key=lambda w: w["title"].lower())
+
+        import ctypes as _ctypes
+        import win32gui
+        import win32process
+
+        def cloaked(h):
+            v = _ctypes.c_int(0)
+            try:
+                _ctypes.windll.dwmapi.DwmGetWindowAttribute(
+                    h, 14, _ctypes.byref(v), _ctypes.sizeof(v)
+                )
+            except Exception:
+                return False
+            return bool(v.value)
+
+        def cb(h, _):
+            if not win32gui.IsWindow(h):
+                return True
+            title = win32gui.GetWindowText(h) or "(untitled)"
+            _, pid = win32process.GetWindowThreadProcessId(h)
+            l, t, r, b = win32gui.GetWindowRect(h)
+            out.append({
+                "hwnd": h, "title": title, "pid": pid,
+                "visible": bool(win32gui.IsWindowVisible(h)),
+                "minimized": bool(win32gui.IsIconic(h)),
+                "cloaked": cloaked(h),
+                "w": max(0, r - l), "h": max(0, b - t),
+            })
+            return True
+
+        win32gui.EnumWindows(cb, None)
+        out.sort(key=lambda w: (not (w["visible"] and not w["cloaked"]), w["minimized"], -(w["w"] * w["h"])))
         return out
 
     def _find(self, title):
         for w in self.list_windows():
-            if title.lower() in w["title"].lower():
+            if title.lower() in str(w.get("title", "")).lower():
                 return w["hwnd"]
         return None
 
@@ -86,8 +117,9 @@ class WindowAdapter(Adapter):
 
     def bounds(self):
         wx, wy, ww, wh = self._window_bounds()
-        if self.rect:
-            return (wx + self.rect[0], wy + self.rect[1], self.rect[2], self.rect[3])
+        rect = getattr(self, "rect", None)
+        if rect:
+            return (wx + rect[0], wy + rect[1], rect[2], rect[3])
         return (wx, wy, ww, wh)
 
     def focused(self):
@@ -124,18 +156,14 @@ class WindowAdapter(Adapter):
             win32gui.ReleaseDC(self.hwnd, hdc)
             if not ok:
                 return None
-            img = cv2.cvtColor(arr, cv2.COLOR_BGRA2BGR)
+            return cv2.cvtColor(arr, cv2.COLOR_BGRA2BGR)
         else:
             import mss
 
-            with mss.mss() as sct:
+            mss_ctx = getattr(mss, 'MSS', getattr(mss, 'mss'))
+            with mss_ctx() as sct:
                 raw = np.array(sct.grab({"left": x, "top": y, "width": w, "height": h}))
-            img = cv2.cvtColor(raw, cv2.COLOR_BGRA2BGR)
-        if self.rect:
-            rx, ry, rw, rh = self.rect
-            crop = img[ry : ry + rh, rx : rx + rw]
-            return crop if crop.size else img
-        return img
+            return cv2.cvtColor(raw, cv2.COLOR_BGRA2BGR)
 
     def _frame_ok(self, img) -> bool:
         """True when the grab produced something worth publishing."""
@@ -188,24 +216,20 @@ class WindowAdapter(Adapter):
         except Exception:
             return None
         try:
-            with mss.mss() as sct:
+            mss_ctx = getattr(mss, 'MSS', getattr(mss, 'mss'))
+            with mss_ctx() as sct:
                 shot = sct.grab(rect)
             arr = np.asarray(shot)
         except Exception:
             return None
         if not (arr.ndim == 3 and arr.shape[2] == 4):
             return None
-        img = cv2.cvtColor(arr, cv2.COLOR_BGRA2BGR)
-        if self.rect:
-            rx, ry, rw, rh = self.rect
-            crop = img[ry : ry + rh, rx : rx + rw]
-            return crop if crop.size else img
-        return img
+        return cv2.cvtColor(arr, cv2.COLOR_BGRA2BGR)
 
     def _load_capture(self, spec):
         cap = (spec or {}).get("capture") or {}
         rect = cap.get("rect")
-        self._capture_rect = tuple(int(v) for v in rect) if rect else None
+        self.rect = tuple(int(v) for v in rect) if rect else None
         ref = cap.get("ref") or [768, 1024]
         self._ref = tuple(int(v) for v in ref)
         self._normalize = bool(cap.get("normalize", True))
@@ -216,24 +240,23 @@ class WindowAdapter(Adapter):
         return self._gain
 
     def _crop_capture(self, img):
-        cap_rect = getattr(self, "_capture_rect", None)
-        if img is None or cap_rect is None:
+        rect = getattr(self, "rect", None)
+        if img is None or rect is None:
             return img
-        x, y, w, h = cap_rect
-        ref = getattr(self, "_ref", (768, 1024))
+        x, y, w, h = rect
+        ref = self._ref
         expected = ref[0] / ref[1]
         if expected > 0 and abs((w / h) / expected - 1.0) > 0.02:
-            raise RuntimeError(f"capture rect {cap_rect} aspect is off reference")
-        x = max(0, x); y = max(0, y)
+            raise RuntimeError(f"capture rect {self.rect} aspect is off reference")
+        x, y = max(0, x), max(0, y)
         out = img[y:y + h, x:x + w]
         if out.size == 0:
             raise RuntimeError(
-                f"capture rect {cap_rect} falls outside the "
-                f"{img.shape[1]}x{img.shape[0]} frame"
+                f"capture rect {self.rect} falls outside the {img.shape[1]}x{img.shape[0]} frame"
             )
         self._gain = (w / ref[0], h / ref[1]) if ref[0] and ref[1] else (1.0, 1.0)
         if getattr(self, "_normalize", True):
-            out = cv2.resize(out, self._ref, interpolation=cv2.INTER_AREA)
+            out = cv2.resize(out, ref, interpolation=cv2.INTER_AREA)
         return out
 
     def _grab(self):
@@ -264,7 +287,11 @@ class WindowAdapter(Adapter):
 
     async def _pump(self, fps):
         while not self._stop:
-            img = self._grab()
+            try:
+                img = self._grab()
+            except Exception as exc:
+                self.error = f"{type(exc).__name__}: {exc}"
+                img = None
             if img is not None:
                 self.img = img
                 self.ts = asyncio.get_running_loop().time()
@@ -275,6 +302,9 @@ class WindowAdapter(Adapter):
         while self.ts <= after and asyncio.get_running_loop().time() < end:
             await asyncio.sleep(0.004)
         return Frame(self.img, self.ts)
+
+    def status(self):
+        return {"error": self.error, "gain": list(self._gain), "rect": list(self.rect) if self.rect else None}
 
     async def move(self, x, y, held=False):
         ax, ay, _, _ = self.bounds()
