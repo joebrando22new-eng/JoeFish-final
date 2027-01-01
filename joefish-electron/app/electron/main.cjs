@@ -746,26 +746,10 @@ function createTray() {
 }
 
 // ---------------------------------------------------------------------------
-// Interactive Live Window & Screen Picker Modal
+// Capture source enumeration (used by desktop picker + display media handler)
 // ---------------------------------------------------------------------------
-let activePickerWindow = null;
 let latestSourcesCache = { at: 0, data: null };
-let activePickerResolve = null;
 let latestSourcesById = new Map();
-
-function isPickerSender(event) {
-  try {
-    return Boolean(
-      activePickerWindow &&
-      !activePickerWindow.isDestroyed() &&
-      event &&
-      event.sender === activePickerWindow.webContents &&
-      event.senderFrame === activePickerWindow.webContents.mainFrame
-    );
-  } catch {
-    return false;
-  }
-}
 
 async function fetchCaptureSources() {
   if (latestSourcesCache.data && Date.now() - latestSourcesCache.at < 5000) return latestSourcesCache.data;
@@ -863,87 +847,81 @@ function parseElectronSourceId(sourceId, name) {
   };
 }
 
-function closeActivePicker(resultSource) {
-  const resolve = activePickerResolve;
-  const win = activePickerWindow;
-  activePickerResolve = null;
-  activePickerWindow = null;
 
-  if (win && !win.isDestroyed()) {
-    win.close();
-  }
-  if (resolve) {
-    resolve(resultSource || null);
-  }
+
+function showFirstRunTutorial() {
+  try {
+    const flag = path.join(app.getPath('userData'), '.first-run-done');
+    if (fs.existsSync(flag)) return;
+    fs.mkdirSync(path.dirname(flag), { recursive: true });
+    fs.writeFileSync(flag, '1', 'utf8');
+    dialog.showMessageBox(mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined, {
+      type: 'info',
+      title: 'JoeFish Quick Setup',
+      message: 'Quick setup (first run)',
+      detail: [
+        '1. Open your game in Chrome (keep it visible, not minimized).',
+        '2. Click Hook / Capture in JoeFish.',
+        '3. Pick the game window from the dropdown list.',
+        '4. If preview is black, pick Screen instead.',
+        '5. Check balance/bet boxes line up, then Start (dry/test first).',
+        '',
+        'Tip: Run JoeFish as Administrator if the game is elevated.',
+      ].join('\n'),
+      buttons: ['Got it'],
+      noLink: true,
+    }).catch(() => {});
+  } catch {}
 }
-
-function openDesktopSourcePicker() {
-  if (activePickerWindow && !activePickerWindow.isDestroyed()) {
-    closeActivePicker(null);
-  }
-
+async function openDesktopSourcePicker() {
+  const sources = await fetchCaptureSources();
   return new Promise((resolve) => {
-    activePickerResolve = resolve;
-    const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
+    if (!sources || sources.length === 0) {
+      dialog.showMessageBox(mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined, {
+        type: 'warning',
+        title: 'No Windows Found',
+        message: 'No capturable windows or screens were found.',
+        buttons: ['OK'],
+      }).catch(() => {});
+      resolve(null);
+      return;
+    }
 
-    const picker = new BrowserWindow({
-      parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
-      modal: Boolean(mainWindow && !mainWindow.isDestroyed()),
-      title: PICKER_TITLE,
-      width: 820,
-      height: 580,
-      minWidth: 640,
-      minHeight: 440,
-      backgroundColor: '#070B12',
-      icon: fs.existsSync(iconPath) ? iconPath : undefined,
-      autoHideMenuBar: true,
-      resizable: true,
-      minimizable: false,
-      maximizable: false,
-      show: false,
-      webPreferences: {
-        preload: path.join(__dirname, 'picker-preload.cjs'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        webSecurity: true,
-        allowRunningInsecureContent: false,
-        webviewTag: false,
-      },
+    let settled = false;
+    const finish = (v) => {
+      if (settled) return;
+      settled = true;
+      resolve(v || null);
+    };
+
+    const toItem = (src) => ({
+      label: `${src.kind === 'screen' ? '[Screen]' : '[Window]'} ${src.name}${src.appearsBlank ? ' (blank/minimized)' : ''}`,
+      click: () => finish(latestSourcesById.get(src.id) || null),
     });
 
-    activePickerWindow = picker;
-    picker.setMenuBarVisibility(false);
+    const windows = sources.filter((s) => s.kind !== 'screen').map(toItem);
+    const screens = sources.filter((s) => s.kind === 'screen').map(toItem);
 
-    const pickerUrl = pathToFileURL(path.join(__dirname, 'picker.html')).href;
-    picker.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    picker.webContents.on('will-navigate', (event, url) => {
-      if (url !== pickerUrl) event.preventDefault();
-    });
-    picker.webContents.on('will-redirect', (event, url) => {
-      if (url !== pickerUrl) event.preventDefault();
-    });
-    picker.webContents.on('will-attach-webview', (event) => event.preventDefault());
+    const template = [];
+    if (windows.length > 0) {
+      template.push({ label: 'Windows', enabled: false });
+      template.push(...windows);
+    }
+    if (screens.length > 0) {
+      if (template.length > 0) template.push({ type: 'separator' });
+      template.push({ label: 'Screens', enabled: false });
+      template.push(...screens);
+    }
+    template.push({ type: 'separator' });
+    template.push({ label: 'Cancel', click: () => finish(null) });
 
-    picker.once('ready-to-show', () => {
-      if (!picker.isDestroyed()) {
-        picker.show();
-        picker.focus();
-      }
+    const menu = Menu.buildFromTemplate(template);
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    menu.popup({
+      window: win,
+      positioningItem: 0,
+      callback: () => { finish(null); },
     });
-
-    picker.on('closed', () => {
-      if (activePickerWindow === picker) {
-        activePickerWindow = null;
-      }
-      if (activePickerResolve) {
-        const finish = activePickerResolve;
-        activePickerResolve = null;
-        finish(null);
-      }
-    });
-
-    picker.loadFile(path.join(__dirname, 'picker.html'));
   });
 }
 
@@ -990,25 +968,6 @@ app.whenReady().then(() => {
   }
 
   // Picker IPC handlers (only the active picker's own main frame may call them)
-  ipcMain.handle('picker:get-sources', async (event) => {
-    if (!isPickerSender(event)) return [];
-    return fetchCaptureSources();
-  });
-
-  ipcMain.on('picker:select', (event, sourceId) => {
-    if (!isPickerSender(event)) return;
-    const chosen = latestSourcesById.get(sourceId) || null;
-    if (chosen) {
-      lastPickedSource = parseElectronSourceId(chosen.id, chosen.name || '');
-      saveLastSource(lastPickedSource);
-    }
-    closeActivePicker(chosen);
-  });
-
-  ipcMain.on('picker:cancel', (event) => {
-    if (!isPickerSender(event)) return;
-    closeActivePicker(null);
-  });
 
   handleApp('desktop:get-last-picked-window', () => lastPickedSource.name);
   handleApp('desktop:get-last-picked-source', () => lastPickedSource);
@@ -1375,6 +1334,7 @@ app.whenReady().then(() => {
 
   buildAppMenu();
   createMainWindow();
+  setTimeout(showFirstRunTutorial, 1200);
   // First successful launch of an upgraded build: drop the staged rollback EXE.
   try {
     const prevExe = path.join(path.dirname(app.getPath('exe')), 'JoeFish-prev.exe');

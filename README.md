@@ -3,7 +3,7 @@
 Pure-Python Windows fish-table simulation, statistical analysis, replay, diagnostics, and telemetry engine.
 
 ## Authoritative Architecture
-- **Architecture A (Root 9-Package Engine — Authoritative):** `budget/`, `capture/`, `config/`, `harness/`, `input/`, `policy/`, `predict/`, `safety/`, `telemetry/`, `vision/`, and `tools/`. Governed by [`ANTIGRAVITY_RULES.md`](ANTIGRAVITY_RULES.md). Packaged as standalone `JoeFish.exe`, `JoeFish-2.0-Portable.exe`, and `JoeFish-2.0-Setup.exe` via [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml).
+- **Architecture A (Python engine — `joefish/src/`):** `budget/`, `capture/`, `config/`, `harness/`, `input/`, `policy/`, `predict/`, `safety/`, `telemetry/`, `vision/`-era logic lives under `joefish/src/` (plus `joefish/tests/`, `profiles/`, `tools/`). Governed by [`ANTIGRAVITY_RULES.md`](ANTIGRAVITY_RULES.md). Windows agent installer build is wired via [`.github/workflows/build-joefish-installer.yml`](.github/workflows/build-joefish-installer.yml); the Electron desktop app is built from `joefish-electron/` (`tools/build/build_release.ps1` / NSIS installer).
 - **Architecture B (`joefish/` — Preserved Legacy Browser Agent):** Separate FastAPI + Playwright + Tesseract agent packaged by [`.github/workflows/build-joefish-installer.yml`](.github/workflows/build-joefish-installer.yml). See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`DUPLICATES.md`](DUPLICATES.md).
 
 ## Quick Commands
