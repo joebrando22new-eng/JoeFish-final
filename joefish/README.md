@@ -54,7 +54,7 @@ Every leaf key in `config.yaml` and `src/config_valid.py` (`DEFAULTS`):
 | `jackpot.chase_ratio` | `2.0` | `float > 0` | Progressive meter multiplier above baseline that enables jackpot boost. |
 | `jackpot.grand_ratio` | `0.8` | `float > 0` | Threshold ratio relative to Grand pot baseline for jackpot prioritization. |
 | `start_balance` | `20` | `float >= 0` | Fallback starting balance benchmark for session spend/gain accounting. |
-| `ev_floor` | `0.8` | `float` (`0.0 < x <= 10.0`) | Minimum expected value required by `Duty` before firing (`duty` gate). |
+| `ev_floor` | `0.5` | `float` (`0.0 < x <= 10.0`) | Minimum expected value required by `Duty` before firing (`duty` gate). |
 | `min_gap_ms` | `90` | `float >= 0` | Minimum inter-shot interval in milliseconds enforced by `Duty`. |
 | `max_per_sec` | `8` | `int` (`1..100`) | Hard rolling 1-second shot-rate ceiling enforced by `Duty`. |
 | `latency_budget_ms` | `150` | `float >= 0` | End-to-end capture/actuation latency budget added to `burst_ms` for contention lifetime gate. |

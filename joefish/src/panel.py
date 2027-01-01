@@ -443,6 +443,20 @@ def learn_state():
     }
 
 
+@app.get("/api/refusals")
+def refusals(limit: int = 50):
+    lim = max(1, min(int(limit), 200))
+    rows = []
+    lg = getattr(eng, "ledger", None)
+    if lg is not None:
+        try:
+            src = lg.refusals() if callable(getattr(lg, "refusals", None)) else getattr(lg, "refusals", [])
+            rows = list(src)[-lim:]
+        except Exception:
+            rows = []
+    return {"refusals": rows, "count": len(rows)}
+
+
 @app.get("/api/veto_trace")
 def veto_trace():
     return {"points": list(eng._veto_trace)}

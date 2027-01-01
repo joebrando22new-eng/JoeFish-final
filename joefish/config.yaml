@@ -21,7 +21,7 @@ goal: {target: 1000, fraction: 0.02, ratchet: 0.30, deposit: 20,
        max_attempts: 25, max_spend: 500, cooldown_s: 45, auto_switch: false}
 jackpot: {chase_ratio: 2.0, grand_ratio: 0.8}
 start_balance: 20
-ev_floor: 0.8
+ev_floor: 0.5
 min_gap_ms: 55
 max_per_sec: 14
 latency_budget_ms: 300

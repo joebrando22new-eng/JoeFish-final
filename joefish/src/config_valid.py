@@ -46,7 +46,7 @@ DEFAULTS = {
         "grand_ratio": 0.8,
     },
     "start_balance": 20,
-    "ev_floor": 0.8,
+    "ev_floor": 0.5,
     "min_gap_ms": 90,
     "max_per_sec": 8,
     "latency_budget_ms": 150,

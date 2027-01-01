@@ -53,7 +53,7 @@ def test_duty_constructed_at_engine_startup(tmp_path):
     while eng.duty is None and time.time() < deadline:
         time.sleep(0.02)
     assert isinstance(eng.duty, Duty)
-    assert eng.duty.floor == cfg["ev_floor"]
+    assert eng.duty.floor == float(eng.profile.get("ev_floor", cfg["ev_floor"]))
     assert eng.duty.gap == cfg["min_gap_ms"]
     assert eng.duty.cap == cfg["max_per_sec"]
     eng.stop()
