@@ -711,6 +711,7 @@ class Engine:
                 # Focus gates firing, not capture. Gating capture starved the
                 # preview whenever the panel had focus, because _publish never ran.
                 focused = a.focused()
+                self._focused = bool(focused)
                 self.status["focused"] = focused
                 if not focused:
                     await ctl.fire_off()

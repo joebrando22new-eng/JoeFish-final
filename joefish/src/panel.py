@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from adapters.adb import AdbAdapter
 from adapters.window import WindowAdapter
 from attempts import AttemptRunner
-from config_valid import ensure_valid_config, with_defaults
+from config_valid import capture_warnings, ensure_valid_config, with_defaults
 import discover
 from engine import Engine
 from hotkeys import install
@@ -86,7 +86,9 @@ def index():
 
 @app.get("/api/config")
 def get_cfg():
-    return load("config.yaml")
+    cfg = load("config.yaml")
+    cfg["_capture_warnings"] = capture_warnings(with_defaults(cfg))
+    return cfg
 
 
 @app.put("/api/config")
@@ -334,13 +336,25 @@ def run_costcal(slug: str):
 def start(body: dict = Body(...)):
     if eng.running():
         return {"ok": False, "error": "already running"}
+    cfg = with_defaults(load("config.yaml"))
+    warns = capture_warnings(cfg)
+    adapter = body.get("adapter") or cfg.get("adapter")
+    cap = cfg.get("capture") or {}
+    if adapter == "window" and not cap.get("rect"):
+        return {
+            "ok": False,
+            "stage": "capture",
+            "error": "capture.rect is null for window mode; run calibrate_canvas.py to set it (aim will be wrong without crop/gain)",
+            "warnings": warns,
+        }
     spec = dict(body.get("spec") or {})
-    spec.setdefault("cdp", load("config.yaml").get("cdp") or {})
+    spec.setdefault("cdp", cfg.get("cdp") or {})
+    spec.setdefault("capture", cap)
     try:
-        eng.start(bool(body.get("dry")), body["adapter"], spec, body["slug"], anchor=body.get("anchor"))
+        eng.start(bool(body.get("dry")), adapter, spec, body["slug"], anchor=body.get("anchor"))
     except Exception as exc:
         return {"ok": False, "stage": "start", "error": f"{type(exc).__name__}: {exc}"}
-    return {"ok": True}
+    return {"ok": True, "warnings": warns}
 
 
 @app.post("/api/stop")
@@ -370,6 +384,11 @@ def status():
             pass
     if eng._ctl is not None:
         out["gain_fallback"] = bool(getattr(eng._ctl, "gain_fallback", False))
+    try:
+        out["capture_warnings"] = capture_warnings(with_defaults(load("config.yaml")))
+    except Exception:
+        pass
+    out["focused"] = bool(getattr(eng, "_focused", False)) if hasattr(eng, "_focused") else None
     logs = []
     while not eng.events.empty():
         logs.append(eng.events.get_nowait())
