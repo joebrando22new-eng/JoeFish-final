@@ -44,8 +44,14 @@ class AttemptRunner:
                 slug=self.slug,
                 attempt=self.attempt,
             )
-            if self.eng.thread is not None:
-                self.eng.thread.join()
+            deadline = time.monotonic() + 3600.0
+            while (
+                self.eng.thread is not None
+                and self.eng.thread.is_alive()
+                and not self.stop_evt.is_set()
+                and time.monotonic() < deadline
+            ):
+                self.eng.thread.join(timeout=0.25)
             if self.eng.hit_target:
                 self.hit = True
                 self.on_event(f"target hit attempt {self.attempt}")

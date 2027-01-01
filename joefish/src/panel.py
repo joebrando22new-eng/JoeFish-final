@@ -396,6 +396,7 @@ def status():
             pass
     if eng._ctl is not None:
         out["gain_fallback"] = bool(getattr(eng._ctl, "gain_fallback", False))
+    out["overfire"] = bool(getattr(eng, "overfire_latched", False))
     try:
         out["capture_warnings"] = capture_warnings(with_defaults(load("config.yaml")))
     except Exception:

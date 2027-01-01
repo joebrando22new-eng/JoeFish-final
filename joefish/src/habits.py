@@ -31,16 +31,47 @@ class Habit:
 
 
 class HabitBook:
+    _FIELDS = set(Habit.__dataclass_fields__)
+
     def __init__(self, path, own_weight=0.35):
         self.path, self.own_weight, self.baseline = path, own_weight, None
         self.habits = {
             k: Habit(k, dict(v) if isinstance(v, dict) else v) for k, v in DEFAULTS.items()
         }
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as f:
-                for d in json.load(f).get("habits", []):
-                    if d.get("name") in DEFAULTS:
-                        self.habits[d["name"]] = Habit(**d)
+        self.load_error = ""
+        self._load()
+
+    def _load(self):
+        """A bad habits file must degrade to defaults, never kill the session."""
+        if not os.path.exists(self.path):
+            return
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw.get("baseline"), (int, float)):
+                self.baseline = float(raw["baseline"])
+            for d in raw.get("habits", []):
+                if not isinstance(d, dict) or d.get("name") not in DEFAULTS:
+                    continue
+                fields = {k: v for k, v in d.items() if k in self._FIELDS}
+                name = fields.pop("name")
+                base = DEFAULTS[name]
+                if isinstance(base, dict) and not isinstance(fields.get("value"), dict):
+                    fields["value"] = dict(base)
+                lo, hi = BOUNDS.get(name, (None, None))
+                v = fields.get("value")
+                if lo is not None and isinstance(v, (int, float)):
+                    fields["value"] = max(lo, min(hi, float(v)))
+                self.habits[name] = Habit(name=name, **fields)
+        except (OSError, ValueError, TypeError) as exc:
+            self.load_error = f"{type(exc).__name__}: {exc}"
+
+    def lock(self, name, locked=True):
+        h = self.habits.get(name)
+        if h is None:
+            return False
+        h.locked = bool(locked)
+        return True
 
     def adopt(self, incoming):
         for name, (value, mass) in incoming.items():
@@ -86,8 +117,20 @@ class HabitBook:
 
     def save(self):
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as f:
-            json.dump({"habits": [asdict(h) for h in self.habits.values()]}, f, indent=1)
+        if self.load_error:
+            try:
+                os.replace(self.path, self.path + ".bad")
+            except OSError:
+                pass
+            self.load_error = ""
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(
+                {"habits": [asdict(h) for h in self.habits.values()], "baseline": self.baseline},
+                f,
+                indent=1,
+            )
+        os.replace(tmp, self.path)
 
     def table(self):
         return [asdict(h) for h in self.habits.values()]

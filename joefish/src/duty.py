@@ -11,7 +11,6 @@ class Duty:
 
     def __init__(self, ev_floor, min_gap_ms, max_per_s):
         self.floor, self.gap, self.cap = ev_floor, min_gap_ms, max_per_s
-        self.last, self.recent = -1e9, []
         self._last_press = -1e9
         self._presses = []
 
@@ -27,6 +26,4 @@ class Duty:
 
     def note_press(self, now):
         self._last_press = now
-        self.last = now
         self._presses.append(now)
-        self.recent = list(self._presses)

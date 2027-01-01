@@ -116,5 +116,5 @@ class Aimer:
         return pick
 
     def should_abandon(self, now):
-        commit = float(self.book.get("commit_s") or 0.6)
+        commit = float(self.book.get("commit_s") or 1.6)
         return self.current is not None and now - self.since > commit * 1.6

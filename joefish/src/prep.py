@@ -15,13 +15,17 @@ TOPOLOGY = {
     "9": "1111011",
 }
 
+_CLAHE = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+
 
 def prepare(crop):
     if crop.size == 0:
         return None
     up = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_LANCZOS4)
-    gray = cv2.cvtColor(up, cv2.COLOR_BGR2GRAY)
-    eq = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
+    # Accept a grayscale crop as well as BGR; the verifier's test fixtures
+    # render single-channel in places.
+    gray = up if up.ndim == 2 else cv2.cvtColor(up, cv2.COLOR_BGR2GRAY)
+    eq = _CLAHE.apply(gray)
     _, otsu = cv2.threshold(eq, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     joined = cv2.dilate(otsu, cv2.getStructuringElement(cv2.MORPH_RECT, (2, 3)))
     adaptive = cv2.adaptiveThreshold(
@@ -30,7 +34,7 @@ def prepare(crop):
     return {"joined": joined, "adaptive": adaptive}
 
 
-def segments(bin_img, gap=2, min_width=6):
+def segments(bin_img, gap=1, min_width=4):
     cols = (bin_img > 0).sum(axis=0)
     raw, run = [], -1
     for x, on in enumerate(cols > 0):
@@ -50,6 +54,8 @@ def segments(bin_img, gap=2, min_width=6):
             else:
                 merged.append((sx, sw))
         raw = merged
+    # min_width must stay below the narrowest glyph at 3x, or a thin "1"
+    # disappears and "100" reads as "00".
     return [(x, w) for x, w in raw if w >= min_width]
 
 
@@ -61,7 +67,9 @@ def height_variance(bin_img, spans):
         ys = np.where((bin_img[:, x : x + w] > 0).any(axis=1))[0]
         hs.append(float(ys[-1] - ys[0]) if len(ys) else 0.0)
     m = sum(hs) / len(hs)
-    return (sum(abs(h - m) for h in hs) / len(hs) / m) if m else 1.0
+    if not m:
+        return 1.0
+    return sum(abs(h - m) for h in hs) / len(hs) / m
 
 
 def topology_ok(digit, bin_img, x, w, y0, y1):

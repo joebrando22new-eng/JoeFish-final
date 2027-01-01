@@ -435,7 +435,11 @@ class Engine:
                 ),
                 self.loop,
             )
-            costs = fut.result(timeout)
+            try:
+                costs = fut.result(timeout)
+            except Exception:
+                fut.cancel()
+                raise
             if costs and self._budget is not None:
                 self._budget.set_costs(costs)
                 self.log(f"costcal measured: {costs}")
@@ -590,6 +594,10 @@ class Engine:
         budget = self._budget = Budget(cfg, cfg["start_balance"], prof)
         policy = TargetPolicy(cfg, budget)
         self.book = HabitBook(str(self.base_dir / "habits" / f"{self.slug}.json"))
+        if not (self.book.get("class_mix") or {}):
+            _seed = {k: 1.0 / max(1, len(values)) for k in values}
+            if _seed:
+                self.book.habits["class_mix"].value = _seed
         self.model = Model(str(self.base_dir / "models" / self.slug))
         self.observer = Observer(
             cannon, W, H, foreign_cannons=prof.get("foreign_cannons")
@@ -628,15 +636,16 @@ class Engine:
         )
         self.verifier = Verifier(budget.ladder, digits_dir=digits_dir)
         self.exam = Exam()
-        if self.anchor is not None:
-            ok_a, a_reason = self.exam.set_anchor(
-                self.anchor,
-                budget.ladder[0],
-                profile=prof,
-                allow_unprofiled=self.allow_unprofiled,
-            )
-            if not ok_a:
-                ledger.refuse("exam", a_reason, time.monotonic())
+        anchor_seed = self.anchor if self.anchor is not None else float(cfg["start_balance"])
+        ok_a, a_reason = self.exam.set_anchor(
+            anchor_seed,
+            budget.ladder[0],
+            profile=prof,
+            allow_unprofiled=self.allow_unprofiled,
+        )
+        if not ok_a:
+            ledger.refuse("exam", a_reason, time.monotonic())
+            self.status["note"] = f"exam not anchored: {a_reason}" 
         params = {
             "allow": list(values),
             "priority": {},
@@ -847,6 +856,7 @@ class Engine:
                                     self.stop_evt.set()
                                     break
                             policy.note(r.value)
+                            self.table_state.note_read(True)
                             if policy.halt(r.value):
                                 self.hit_target = True
                                 self.log(f"target hit {r.value}")
@@ -854,10 +864,6 @@ class Engine:
                                 break
                         else:
                             ledger.refuse("read", r_reason, now)
-                        if self.exam.state == "Anchored" and self.exam.last_accepted is not None:
-                            # A stale hard-refusal can strand the exam in Anchored
-                            # with no fresh delta; allow one re-probe to re-arm.
-                            probe_sent = False
                         if (
                             self.exam.state == "Anchored"
                             and self.exam.last_accepted is not None
@@ -880,6 +886,8 @@ class Engine:
                                 self.duty.note_press(now)
                                 ledger.probe(budget.wager(), gun=budget.wager(), now=now)
                                 self._last_shot_wager = budget.wager()
+                        if self.exam.state != "Anchored":
+                            probe_sent = False
 
                 if (
                     self.tuner is not None
@@ -909,14 +917,6 @@ class Engine:
                     elif _dw >= TUNE_MIN_WAGER and self.tuner.candidate is None:
                         self.tuner.propose()
 
-                _pre_key = state_key(
-                    seats=self.observer.others() + 1,
-                    density=len(tracks),
-                    jackpot_ratio=(self.status["jackpot"] or 0) / max(jp_baseline or 1, 1),
-                    regime="play",
-                )
-                _fm = self.fieldmem.mult(_pre_key) if self.fieldmem is not None else 1.0
-
                 td = self.table_state.evaluate(
                     seats=self.observer.others() + 1,
                     others_flashes=len(getattr(self.observer, "last_blobs", ())) / 10.0,
@@ -931,6 +931,13 @@ class Engine:
                 )
                 self.status["table"] = td.action
                 self._stake_mult = td.stake_mult
+                _pre_key = state_key(
+                    seats=self.observer.others() + 1,
+                    density=len(tracks),
+                    jackpot_ratio=(self.status["jackpot"] or 0) / max(jp_baseline or 1, 1),
+                    regime=td.action,
+                )
+                _fm = self.fieldmem.mult(_pre_key) if self.fieldmem is not None else 1.0
                 # A bucket with a known-bad record demotes PLAY to THROTTLE. The
                 # memory has to change behaviour or it is only a log. Attribute
                 # the shot under the pre-veto action so the bucket can rehabilitate.
@@ -1007,8 +1014,11 @@ class Engine:
                     self._fire_seq += 1
                     if throttle_skip:
                         ledger.refuse("table", "throttle", now)
-                    fired_ok = self.dry and not pending_skip and not wager_cap_hit and not throttle_skip
-                    if not self.dry and not pending_skip and not wager_cap_hit and not throttle_skip and focused:
+                    fired_ok = False
+                    may_fire = not pending_skip and not wager_cap_hit and not throttle_skip
+                    if may_fire and self.dry:
+                        fired_ok = True
+                    elif may_fire and focused:
                         try:
                             fired_ok = await ctl.aim_and_shot(
                                 pick[0],
@@ -1022,7 +1032,10 @@ class Engine:
                             fired_ok = False
                             await ctl.fire_off()
                     if fired_ok:
-                        self.duty.note_press(now)
+                        if self.dry:
+                            ledger.dry_n += 1
+                        else:
+                            self.duty.note_press(now)
                         gun_val = budget.wager()
                         self._last_shot_wager = gun_val
                         self._wager_window.append((now, gun_val))
@@ -1078,7 +1091,10 @@ class Engine:
                     veto=sum(self._veto_hist),
                     veto_rate=round(veto_rate(self._veto_hist), 3),
                 )
-                await ctl.pace(self.book, random, FIELD_BOOST if _boost_active else 1.0)
+                _pace_mult = (FIELD_BOOST if _boost_active else 1.0) * max(
+                    0.5, float(self._stake_mult or 1.0)
+                )
+                await ctl.pace(self.book, random, _pace_mult)
         finally:
             if task and not task.done():
                 task.cancel()

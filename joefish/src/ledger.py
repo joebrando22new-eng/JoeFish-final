@@ -14,6 +14,7 @@ class Ledger:
         self.shots_log = []
         self.unaccounted_spend = 0.0
         self.overfire_events = 0
+        self.dry_n = 0
         self._since_read = []          # wagers fired since the last confirmed read
 
     def refuse(self, stage, reason, now=None):
@@ -204,7 +205,8 @@ class Ledger:
 
     def _modelled_n(self):
         # Probe shots are real spend but not bets on the model: exclude from z/RTP.
-        return max(0, int(self.n) - int(self.by_class.get("probe", {}).get("shots", 0)))
+        probes = int(self.by_class.get("probe", {}).get("shots", 0))
+        return max(0, int(self.n) - probes - int(getattr(self, "dry_n", 0)))
 
     def rtp(self):
         n = self._modelled_n()

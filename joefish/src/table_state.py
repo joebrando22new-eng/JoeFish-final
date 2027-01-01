@@ -65,3 +65,10 @@ class TableState:
 
     def note_shot(self, won: bool):
         self.cold_run = 0 if won else self.cold_run + 1
+
+    def note_read(self, confirmed: bool):
+        """A confirmed balance change proves the table is live even when the
+        shot did not resolve as a kill; without this the cold counter only
+        ever climbs and the table is pinned at THROTTLE."""
+        if confirmed:
+            self.cold_run = max(0, self.cold_run - 1)
