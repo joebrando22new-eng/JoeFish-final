@@ -38,3 +38,7 @@ config/learned_params.json
 # OS artifacts
 .DS_Store
 Thumbs.db
+joefish/chrome-profile/
+joefish/habits/
+joefish/models/
+joefish/tuning/
