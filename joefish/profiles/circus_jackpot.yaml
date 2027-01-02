@@ -123,3 +123,80 @@ values:
     provenance: inferred
 classes: []
 url: https://game.casinofreak.com/?game=Circus%20Jackpot%20Shoot%20and%20Win
+display_name: Circus Jackpot Shoot and Win
+vendor: Unknown (CasinoFreak)
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://game.casinofreak.com/?game=Circus%20Jackpot%20Shoot%20and%20Win
+  retrieved: '2026-01-01'
+  kind: gameplay-vod
+rtp_basis: inferred from local play; no published RTP found
+max_win_multiple: null
+volatility: medium
+capture_meta:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+allow:
+- small
+- mid
+- gold
+- big
+- silver_dragon
+- golden_dragon
+- toad_statue
+priority: {}
+jackpot_boost:
+  golden_dragon: 1.0
+  toad_statue: 1.0
+target_band:
+- 20
+- 60
+notes: Local CasinoFreak browser table. HUD/values inferred from calibration/capture. Not vendor-verified.
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+profile_schema: engine-legacy
+values_taxonomy:
+  small:
+    value: 2
+    shots_est: 1
+    provenance: inferred
+    note: mapped from engine key small_fish
+  mid:
+    value: 10
+    shots_est: 2
+    provenance: inferred
+    note: mapped from engine key blue_fish
+  gold:
+    value: 40
+    shots_est: 7
+    provenance: inferred
+    note: mapped from engine key golden_hammerhead
+  big:
+    value: 100
+    shots_est: 12
+    provenance: inferred
+    note: mapped from engine key vortex_fish
+  silver_dragon:
+    value: 150
+    shots_est: 18
+    provenance: inferred
+    note: mapped from engine key silver_dragon
+  golden_dragon:
+    value: 200
+    shots_est: 20
+    provenance: inferred
+    note: mapped from engine key golden_dragon
+  toad_statue:
+    value: 300
+    shots_est: 22
+    provenance: inferred
+    note: mapped from engine key toad_statue
