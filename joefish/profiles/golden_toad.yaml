@@ -4,28 +4,112 @@ adapter: browser
 title: Golden Toad
 archetype: jackpot
 values_file: golden_toad
-rect: [0, 115, 1366, 625]
-cannon_anchor: [168, 575]
+rect:
+- 0
+- 115
+- 1366
+- 625
+cannon_anchor:
+- 168
+- 575
 foreign_cannons:
-  tl: [148, 15]
-  tr: [1188, 15]
-  br: [1178, 575]
+  tl:
+  - 148
+  - 15
+  tr:
+  - 1188
+  - 15
+  br:
+  - 1178
+  - 575
 bullet_speed_px_s: 2200
 hud_fields:
-  balance: [150, 555, 110, 30]
-  wager: [330, 555, 55, 32]
+  balance:
+  - 150
+  - 555
+  - 110
+  - 30
+  wager:
+  - 330
+  - 555
+  - 55
+  - 32
 hud_foreign:
-  tl: {balance: [150, 25, 110, 30], wager: [335, 25, 55, 32]}
-  tr: {balance: [1120, 25, 110, 30], wager: [1005, 25, 55, 32]}
-  br: {balance: [1200, 550, 110, 30], wager: [1115, 550, 55, 32]}
-jackpot_rect: [500, 15, 370, 60]
-legend_rects: {vortex: [10, 272, 190, 36], giant: [10, 338, 190, 40]}
-banner_rect: [180, 385, 1000, 40]
-wager_minus: [312, 575]
-wager_plus: [398, 575]
-skill_point: [820, 565]
+  tl:
+    balance:
+    - 150
+    - 25
+    - 110
+    - 30
+    wager:
+    - 335
+    - 25
+    - 55
+    - 32
+  tr:
+    balance:
+    - 1120
+    - 25
+    - 110
+    - 30
+    wager:
+    - 1005
+    - 25
+    - 55
+    - 32
+  br:
+    balance:
+    - 1200
+    - 550
+    - 110
+    - 30
+    wager:
+    - 1115
+    - 550
+    - 55
+    - 32
+jackpot_rect:
+- 500
+- 15
+- 370
+- 60
+legend_rects:
+  vortex:
+  - 10
+  - 272
+  - 190
+  - 36
+  giant:
+  - 10
+  - 338
+  - 190
+  - 40
+banner_rect:
+- 180
+- 385
+- 1000
+- 40
+wager_minus:
+- 312
+- 575
+wager_plus:
+- 398
+- 575
+skill_point:
+- 820
+- 565
 value_radius: 60
-wager_ladder: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+wager_ladder:
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+- 10
 wager_default_level: 1
 cost_per_level: null
 cost_provenance: inferred
@@ -34,17 +118,133 @@ modeled_rtp: 0.95
 limits_source: capture
 provenance: exact
 values:
-  small_fish: {value: 2, shots_est: 1, provenance: exact}
-  blue_fish: {value: 10, shots_est: 2, provenance: exact}
-  puffer_bubble: {value: 20, shots_est: 3, provenance: exact}
-  turtle: {value: 30, shots_est: 5, provenance: exact}
-  octopus: {value: 40, shots_est: 7, provenance: exact}
-  golden_hammerhead: {value: 40, shots_est: 7, provenance: exact}
-  vortex_fish: {value: 100, shots_est: 12, provenance: published-range}
-  giant_point_fish: {value: 100, shots_est: 12, provenance: published-range}
-  golden_koi: {value: 80, shots_est: 10, provenance: exact}
-  golden_manta: {value: 100, shots_est: 14, provenance: exact}
-  silver_dragon: {value: 150, shots_est: 18, provenance: exact}
-  golden_dragon: {value: 200, shots_est: 20, provenance: exact}
-  toad_statue: {value: 300, shots_est: 22, provenance: exact}
+  small_fish:
+    value: 2
+    shots_est: 1
+    provenance: exact
+  blue_fish:
+    value: 10
+    shots_est: 2
+    provenance: exact
+  puffer_bubble:
+    value: 20
+    shots_est: 3
+    provenance: exact
+  turtle:
+    value: 30
+    shots_est: 5
+    provenance: exact
+  octopus:
+    value: 40
+    shots_est: 7
+    provenance: exact
+  golden_hammerhead:
+    value: 40
+    shots_est: 7
+    provenance: exact
+  vortex_fish:
+    value: 100
+    shots_est: 12
+    provenance: published-range
+  giant_point_fish:
+    value: 100
+    shots_est: 12
+    provenance: published-range
+  golden_koi:
+    value: 80
+    shots_est: 10
+    provenance: exact
+  golden_manta:
+    value: 100
+    shots_est: 14
+    provenance: exact
+  silver_dragon:
+    value: 150
+    shots_est: 18
+    provenance: exact
+  golden_dragon:
+    value: 200
+    shots_est: 20
+    provenance: exact
+  toad_statue:
+    value: 300
+    shots_est: 22
+    provenance: exact
 classes: []
+display_name: Golden Toad Fish Hunting
+vendor: Unknown (DragonFury)
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://dragonfury.club
+  retrieved: '2026-01-01'
+  kind: gameplay-vod
+rtp_basis: inferred from local play; no published RTP found
+max_win_multiple: null
+volatility: medium
+capture_meta:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+allow:
+- small
+- mid
+- gold
+- big
+- silver_dragon
+- golden_dragon
+- toad_statue
+priority: {}
+jackpot_boost:
+  golden_dragon: 1.0
+  toad_statue: 1.0
+target_band:
+- 20
+- 60
+notes: DragonFury Golden Toad local live profile. HUD/values from capture; some published-range labels.
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+profile_schema: engine-legacy
+values_taxonomy:
+  small:
+    value: 2
+    shots_est: 1
+    provenance: derived
+    note: mapped from engine key small_fish
+  mid:
+    value: 10
+    shots_est: 2
+    provenance: derived
+    note: mapped from engine key blue_fish
+  gold:
+    value: 40
+    shots_est: 7
+    provenance: derived
+    note: mapped from engine key golden_hammerhead
+  big:
+    value: 100
+    shots_est: 12
+    provenance: derived
+    note: mapped from engine key vortex_fish
+  silver_dragon:
+    value: 150
+    shots_est: 18
+    provenance: derived
+    note: mapped from engine key silver_dragon
+  golden_dragon:
+    value: 200
+    shots_est: 20
+    provenance: derived
+    note: mapped from engine key golden_dragon
+  toad_statue:
+    value: 300
+    shots_est: 22
+    provenance: derived
+    note: mapped from engine key toad_statue
