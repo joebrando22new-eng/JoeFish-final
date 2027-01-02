@@ -1,0 +1,101 @@
+slug: ocean_king_jackpot_tada
+display_name: Ocean King Jackpot
+vendor: TaDa Gaming
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Ocean-King-Jackpot
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: null
+rtp_basis: RTP not published by source (SlotCatalog states N/A).
+max_win_multiple: 3000
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 2.0
+    provenance: derived
+    note: 14 different fish prizes; lower end inferred as 2x (no exact row).
+  min:
+    value: null
+    provenance: unset
+    note: No minnow tier named.
+  mid:
+    value: 20.0
+    provenance: inferred
+    note: Mid tier inferred from 14 fish up to 100x.
+  big:
+    value: 100.0
+    provenance: derived
+    note: Fish prizes vary up to 100x your stake (SlotCatalog).
+  gold:
+    value: null
+    provenance: unset
+    note: No gold variant published.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson variant published.
+  boss:
+    value: 300.0
+    provenance: inferred
+    note: Boss/special fish inferred; max win 3000x.
+  dragon:
+    value: 3000.0
+    provenance: derived
+    note: Thunder Dragon unleashes multiple dragons for huge payouts; max win 3000x.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No golden dragon distinguished.
+  toad:
+    value: null
+    provenance: unset
+    note: No toad.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue.
+jackpot_boost:
+  dragon: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- mid
+- big
+- boss
+- dragon
+priority:
+  dragon: 3
+  boss: 2
+notes: 'TaDa Gaming Ocean King Jackpot (2023-12-28). Shoot-em-up fishing. Bet £/€0.01-£/€10. 14 fish up to 100x, 7 special
+  fish with features: Super Bomb Crab, Laser Crab, Drill Crab, Roulette Crab, Chain Thunder, Vortex Fish, Thunder Dragon.
+  Max win 3000x. RTP not published.'
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
