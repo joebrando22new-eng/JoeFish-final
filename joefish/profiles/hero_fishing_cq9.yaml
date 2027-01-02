@@ -1,0 +1,101 @@
+slug: hero_fishing_cq9
+display_name: Hero Fishing
+vendor: CQ9
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Hero-Fishing
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.9607
+rtp_basis: SlotCatalog lists RTP 96.07%.
+max_win_multiple: 500
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 2.0
+    provenance: inferred
+    note: Small fish tier inferred; no paytable published.
+  min:
+    value: null
+    provenance: unset
+    note: No minnow tier named.
+  mid:
+    value: 20.0
+    provenance: inferred
+    note: Mid tier inferred.
+  big:
+    value: 80.0
+    provenance: inferred
+    note: Large target inferred.
+  gold:
+    value: null
+    provenance: unset
+    note: No gold variant published.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson variant published.
+  boss:
+    value: 500.0
+    provenance: derived
+    note: Money Toad King and Sea Octopus King give 500x more prizes (SlotCatalog text).
+  dragon:
+    value: null
+    provenance: unset
+    note: No dragon named.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No golden dragon.
+  toad:
+    value: 500.0
+    provenance: derived
+    note: Money Toad King for 500x prizes.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue.
+jackpot_boost:
+  boss: 1.0
+  toad: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- mid
+- big
+- boss
+- toad
+priority:
+  toad: 3
+  boss: 2
+notes: 'CQ9 Hero Fishing (2021-09-14). Shoot fish/bosses. Bet 0.1-100. Max win 500x. Features: hero cannons (energy unlock),
+  skill weapons, Steel Glove, Thor''s Hammer. Bosses: Money Toad King, Sea Octopus King (500x).'
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
