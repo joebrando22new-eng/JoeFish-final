@@ -1,0 +1,84 @@
+slug: jackpot_fishing_jili
+display_name: "Jackpot Fishing"
+vendor: Jili
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+  - url: https://slotcatalog.com/en/slots/Jackpot-Fishing-Jili-Games
+    retrieved: 2026-01-01
+    kind: aggregator
+modeled_rtp: 0.97
+rtp_basis: "SlotCatalog lists RTP 97% for Jackpot Fishing (Jili Games)."
+max_win_multiple: 888
+volatility: medium
+capture:
+  mode: browser
+  ref: [1366, 768]
+  rect: []
+hud_fields:
+  balance: {x: null, y: null, w: null, h: null}
+  wager: {x: null, y: null, w: null, h: null}
+values:
+  small:
+    value: 2.0
+    provenance: derived
+    note: "Normal (smaller) fish pay 2x-35x; low end used as base. Source: SlotCatalog paytable."
+  mid:
+    value: 35.0
+    provenance: derived
+    note: "Normal (smaller) fish upper end 35x. Source: SlotCatalog paytable."
+  big:
+    value: 60.0
+    provenance: derived
+    note: "Golden Fish (Angelfish/Clown Fish/Manta Ray) pay 50x/55x/60x. Source: SlotCatalog paytable."
+  gold:
+    value: 60.0
+    provenance: derived
+    note: "Golden Fish variant mapped to gold; 50x-60x published. Source: SlotCatalog paytable."
+  crimson:
+    value: null
+    provenance: unset
+    note: "No explicit crimson/red variant published; leave unset."
+  boss:
+    value: 240.0
+    provenance: derived
+    note: "Immortal Ocean King (King Squid/Golden Shark) pays 60x-240x. Source: SlotCatalog paytable."
+  dragon:
+    value: 320.0
+    provenance: derived
+    note: "Rainbow-Colored Jackpot Dragon pays 160x/240x/320x or jackpot. Source: SlotCatalog paytable."
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: "No silver dragon variant published."
+  golden_dragon:
+    value: 888.0
+    provenance: derived
+    note: "Golden Dragon Treasure Bowl pays up to 888x (also critical-hit jackpot possible). Source: SlotCatalog paytable."
+  toad:
+    value: null
+    provenance: unset
+    note: "No toad/frog published; Fortune Terrapin exists but is turtle (unmapped)."
+  toad_statue:
+    value: null
+    provenance: unset
+    note: "No toad statue published."
+jackpot_boost:
+  golden_dragon: 1.0
+  dragon: 1.0
+target_band: [20, 60]
+allow: [small, mid, big, gold, boss, dragon, golden_dragon]
+priority:
+  golden_dragon: 3
+  dragon: 2
+  boss: 2
+  gold: 1
+notes: >
+  Jili Jackpot Fishing (2021-09-07). Multiplayer shoot-em-up fish table. Bet 0.1-50 per shot.
+  Weapons: default bullet, Target laser (auto-fire), Torpedo (6x bet), Freeze (30x bet), Electric Cannon bonus.
+  Special fish: Armored Fish (20-30x or 100-150x with 5x Super Win), Anglerfish (30-40x or 150-200x),
+  Fortune Terrapin (40-50x or 200-250x). Effect fish: Thunder Shark, Torpedo Crab, Sea Anemone (70-110x).
+  Immortal Ocean King (King Squid/Golden Shark) 60-240x. Jackpot fish 66x/88x/168x or progressive jackpot.
+  Progressive "Critical Hit" jackpot requires >=5 coins per shot; max jackpot shown as EUR9,999; max single win 888x.
+  HUD coordinates unset (no published layout). Volatility not published; set medium as conservative placeholder.
