@@ -1,0 +1,91 @@
+slug: all_star_fishing_jili
+display_name: All Star Fishing
+vendor: Jili
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/All-star-Fishing
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: null
+rtp_basis: unset - no published RTP found in this pass
+max_win_multiple: null
+volatility: null
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: null
+    provenance: unset
+    note: No published value.
+  min:
+    value: null
+    provenance: unset
+    note: No published value.
+  mid:
+    value: null
+    provenance: unset
+    note: No published value.
+  big:
+    value: null
+    provenance: unset
+    note: No published value.
+  gold:
+    value: null
+    provenance: unset
+    note: No published value.
+  crimson:
+    value: null
+    provenance: unset
+    note: No published value.
+  boss:
+    value: null
+    provenance: unset
+    note: No published value.
+  dragon:
+    value: null
+    provenance: unset
+    note: No published value.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No published value.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No published value.
+  toad:
+    value: null
+    provenance: unset
+    note: No published value.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No published value.
+jackpot_boost: {}
+target_band:
+- 20
+- 60
+allow: []
+priority: {}
+notes: SlotCatalog page returned 404 at fetch time; seeded Jili title. Needs valid source capture.
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
