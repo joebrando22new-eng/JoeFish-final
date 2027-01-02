@@ -1,0 +1,106 @@
+slug: dinosaur_tycoon_jili
+display_name: Dinosaur Tycoon
+vendor: Jili
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Dinosaur-Tycoon
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.965
+rtp_basis: SlotCatalog lists RTP 96.5%.
+max_win_multiple: 1500
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 2.0
+    provenance: derived
+    note: Baby Dragon 2x.
+  min:
+    value: 3.0
+    provenance: derived
+    note: Eggy Dragon 3x.
+  mid:
+    value: 10.0
+    provenance: derived
+    note: Velociraptor/Corythosaurus/Triceraptors/Saber-Tooth Tiger 5x-10x; representative 10x.
+  big:
+    value: 50.0
+    provenance: derived
+    note: Golden Tiger 50x / Golden Dragon 50x.
+  gold:
+    value: 50.0
+    provenance: derived
+    note: Golden Dragon/Golden Tiger 50x.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson variant published.
+  boss:
+    value: 300.0
+    provenance: derived
+    note: Mammoth 150-300x / T-Rex 80-200x range.
+  dragon:
+    value: 150.0
+    provenance: derived
+    note: Golden Dragon 50x base but dragon-class; special dragons up to 315x; representative 150x derived.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon.
+  golden_dragon:
+    value: 1500.0
+    provenance: derived
+    note: Golden T-Rex 100x-1500x max win.
+  toad:
+    value: null
+    provenance: unset
+    note: No toad.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue.
+jackpot_boost:
+  golden_dragon: 1.0
+  boss: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- min
+- mid
+- big
+- gold
+- boss
+- dragon
+- golden_dragon
+priority:
+  golden_dragon: 3
+  boss: 2
+  dragon: 2
+notes: 'Jili Dinosaur Tycoon (2021-09-13). Dinosaur shoot-em-up. Bets $0.10-$100. Features: Effects Dragon (Pterosaur/Bomb
+  Frog/Oviraptor), Flying Dragon Wheel up to 500x, Special Dragon Egg +20% 20s, Heavy Axe 6x bet, Lightning Strike 15x, Meteor
+  Burst, Auto Hunting. Golden T-Rex max 100-1500x.'
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
