@@ -1,0 +1,101 @@
+slug: dragon_fortune_jili
+display_name: Dragon Fortune
+vendor: Jili
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Dragon-Fortune
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.965
+rtp_basis: SlotCatalog lists RTP 96.5%.
+max_win_multiple: 800
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 2.0
+    provenance: inferred
+    note: Small dragons/fish inferred; not published.
+  min:
+    value: null
+    provenance: unset
+    note: No minnow tier published.
+  mid:
+    value: 10.0
+    provenance: inferred
+    note: Mid-tier inferred; not published.
+  big:
+    value: 30.0
+    provenance: inferred
+    note: Large target inferred; not published.
+  gold:
+    value: null
+    provenance: unset
+    note: No gold variant published.
+  crimson:
+    value: 80.0
+    provenance: inferred
+    note: Big red dragon mentioned as high reward; mapped to crimson/dragon-tier inferred.
+  boss:
+    value: 200.0
+    provenance: inferred
+    note: Boss-level target inferred.
+  dragon:
+    value: 800.0
+    provenance: derived
+    note: Max multiplier 800x stated; dragon-themed top reward.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon published.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No golden dragon published.
+  toad:
+    value: null
+    provenance: unset
+    note: No toad.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue.
+jackpot_boost:
+  dragon: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- mid
+- big
+- crimson
+- boss
+- dragon
+priority:
+  dragon: 3
+  boss: 2
+notes: Jili Dragon Fortune (2021-10-11). Dragon hunting shoot game. Max multiplier 800x. Bet 1-100. Big red dragon appears
+  as high reward target. Limited paytable detail published.
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
