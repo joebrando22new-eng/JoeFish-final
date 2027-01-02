@@ -1,0 +1,100 @@
+slug: fa_chai_fishing_facai
+display_name: Fa Chai Fishing
+vendor: Fa Chai
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Fa-Chai-Fishing
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.97
+rtp_basis: SlotCatalog lists RTP 97%.
+max_win_multiple: 1000
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 2.0
+    provenance: inferred
+    note: Small fish tier inferred; no per-fish paytable published.
+  min:
+    value: null
+    provenance: unset
+    note: No minnow tier named.
+  mid:
+    value: 15.0
+    provenance: inferred
+    note: Mid-tier inferred.
+  big:
+    value: 40.0
+    provenance: inferred
+    note: Large fish inferred.
+  gold:
+    value: null
+    provenance: unset
+    note: No gold variant published.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson variant published.
+  boss:
+    value: 200.0
+    provenance: inferred
+    note: Boss/large creature inferred; max win 1000x published.
+  dragon:
+    value: 1000.0
+    provenance: derived
+    note: Dragon present (SlotCatalog review mentions dragon); max win x1000.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon published.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No golden dragon variant distinguished.
+  toad:
+    value: null
+    provenance: unset
+    note: No toad published (fortune frog tag present on page but not a value row).
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue published.
+jackpot_boost:
+  dragon: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- mid
+- big
+- boss
+- dragon
+priority:
+  dragon: 3
+  boss: 2
+notes: Fa Chai Fishing (2022-09-10). 3D arcade/fishing. Bet €0.10-€100. RTP 97%, max win 1000x. Features include bonus game,
+  multiplier, random multiplier, symbols collection (energy). Detailed per-fish paytable not published on SlotCatalog.
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
