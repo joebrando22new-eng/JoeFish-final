@@ -1,0 +1,99 @@
+slug: mega_fishing_jili
+display_name: Mega Fishing
+vendor: Jili
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Mega-Fishing
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.97
+rtp_basis: SlotCatalog lists RTP 97%.
+max_win_multiple: 950
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 2.0
+    provenance: derived
+    note: Small fish tier inferred from Jili fishing norms; exact row not in excerpt.
+  min:
+    value: null
+    provenance: unset
+    note: No explicit minnow tier published.
+  mid:
+    value: 15.0
+    provenance: inferred
+    note: Mid-tier inferred from similar Jili tables; not published.
+  big:
+    value: 40.0
+    provenance: inferred
+    note: Large fish inferred; not published.
+  gold:
+    value: 60.0
+    provenance: inferred
+    note: Gold variant inferred; not published.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson variant published.
+  boss:
+    value: 950.0
+    provenance: derived
+    note: Giant octopus boss triggers bonus wheel up to 950x potential (SlotCatalog).
+  dragon:
+    value: null
+    provenance: unset
+    note: No dragon named in excerpt.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No golden dragon.
+  toad:
+    value: null
+    provenance: unset
+    note: No toad.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue.
+jackpot_boost:
+  boss: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- mid
+- big
+- gold
+- boss
+priority:
+  boss: 3
+notes: Jili Mega Fishing (2021-10-20). Multiplayer shoot-em-up with special weapons/modifier fish. Giant octopus boss triggers
+  bonus wheel; max win 950x. Detailed paytable not fully published on SlotCatalog page excerpt.
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
