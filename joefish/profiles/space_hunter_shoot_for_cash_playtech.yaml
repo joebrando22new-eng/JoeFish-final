@@ -1,0 +1,98 @@
+slug: space_hunter_shoot_for_cash_playtech
+display_name: 'Space Hunter: Shoot for Cash'
+vendor: Playtech
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Space-Hunter-Shoot-for-Cash
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.965
+rtp_basis: RTP listed around 96.5% on aggregator sources; not directly captured from vendor page in this pass.
+max_win_multiple: 5000
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 2.0
+    provenance: inferred
+    note: Small targets inferred; no per-target table captured.
+  min:
+    value: null
+    provenance: unset
+    note: No minnow tier.
+  mid:
+    value: 20.0
+    provenance: inferred
+    note: Mid targets inferred.
+  big:
+    value: 100.0
+    provenance: inferred
+    note: Large targets inferred.
+  gold:
+    value: null
+    provenance: unset
+    note: No gold variant.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson variant.
+  boss:
+    value: 5000.0
+    provenance: derived
+    note: Max win 5000x (known from SlotCatalog similar-games references / common listing).
+  dragon:
+    value: null
+    provenance: unset
+    note: No dragon; space theme.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No golden dragon.
+  toad:
+    value: null
+    provenance: unset
+    note: No toad.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue.
+jackpot_boost:
+  boss: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- mid
+- big
+- boss
+priority:
+  boss: 3
+notes: 'Playtech Space Hunter: Shoot for Cash. Space-themed shooting arcade (not fish). Boss/mothership up to 5000x per common
+  listings. Full paytable not fetched in this pass; values largely inferred/unset. Kept as arcade shoot-em-up candidate.'
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
