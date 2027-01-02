@@ -1,0 +1,108 @@
+slug: boom_legend_jili
+display_name: Boom Legend
+vendor: Jili
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Boom-Legend
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.97
+rtp_basis: SlotCatalog lists RTP ~97% (text indicates 97%).
+max_win_multiple: 888
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 6.0
+    provenance: derived
+    note: Goblin 6x (lowest regular).
+  min:
+    value: null
+    provenance: unset
+    note: No minnow tier named.
+  mid:
+    value: 20.0
+    provenance: derived
+    note: Mid monsters 6x-40x; representative 20x.
+  big:
+    value: 40.0
+    provenance: derived
+    note: Red witch 40x top regular.
+  gold:
+    value: 180.0
+    provenance: derived
+    note: Golden Knight/Viking (Golden Demons) up to 180x.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson variant published.
+  boss:
+    value: 500.0
+    provenance: derived
+    note: Rock/Cerberus/Golden Giants/Ice Dragons 80x-500x.
+  dragon:
+    value: 500.0
+    provenance: derived
+    note: Ice Dragon boss mapped to dragon class; up to 500x range.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon.
+  golden_dragon:
+    value: 800.0
+    provenance: derived
+    note: Giant Octopus Boss enraged 80-800x (top boss payout).
+  toad:
+    value: null
+    provenance: unset
+    note: No toad.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue.
+jackpot_boost:
+  boss: 1.0
+  dragon: 1.0
+  golden_dragon: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- mid
+- big
+- gold
+- boss
+- dragon
+- golden_dragon
+priority:
+  golden_dragon: 3
+  boss: 2
+  dragon: 2
+  gold: 1
+notes: 'Jili Boom Legend (2021-11-15). River parade shoot-em-up. Special weapons: Rocket Cannon, Hammer 15x bet, Axe 5x bet,
+  Lightning Spear, Rocket Punch/Mines. Monsters include goblins to red witch; special Medusa/Dread Knight/Goblin Bomber. Bosses:
+  Cyclops, Rock Giants, Cerberus, Golden Giants, Ice Dragons (80-500x), Flaming Cerberus wheel 80-888x, Giant Octopus 80-800x.
+  Max win 888x.'
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
