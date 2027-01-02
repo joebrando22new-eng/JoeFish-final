@@ -1,0 +1,92 @@
+slug: alien_hunter_spadegaming
+display_name: Alien Hunter (Spadegaming fish variant?)
+vendor: Spadegaming
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Alien-Hunter
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: null
+rtp_basis: unset - no published RTP found in this pass
+max_win_multiple: null
+volatility: null
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: null
+    provenance: unset
+    note: No published value.
+  min:
+    value: null
+    provenance: unset
+    note: No published value.
+  mid:
+    value: null
+    provenance: unset
+    note: No published value.
+  big:
+    value: null
+    provenance: unset
+    note: No published value.
+  gold:
+    value: null
+    provenance: unset
+    note: No published value.
+  crimson:
+    value: null
+    provenance: unset
+    note: No published value.
+  boss:
+    value: null
+    provenance: unset
+    note: No published value.
+  dragon:
+    value: null
+    provenance: unset
+    note: No published value.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No published value.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No published value.
+  toad:
+    value: null
+    provenance: unset
+    note: No published value.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No published value.
+jackpot_boost: {}
+target_band:
+- 20
+- 60
+allow: []
+priority: {}
+notes: 'BLOCKED/AMBIGUOUS: SlotCatalog Alien Hunter result is Playtech slot (not fish table). Spadegaming fish-table variant
+  not confirmed. Do not use for live play.'
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
