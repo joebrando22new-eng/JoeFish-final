@@ -1,0 +1,106 @@
+slug: fishing_war_spadegaming
+display_name: Fishing War
+vendor: Spadegaming
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Fishing-War
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.97
+rtp_basis: SlotCatalog lists RTP 97%.
+max_win_multiple: 888
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 2.0
+    provenance: derived
+    note: 7 lower value fish/sea creatures pay 2x-8x.
+  min:
+    value: null
+    provenance: unset
+    note: No minnow tier named.
+  mid:
+    value: 18.0
+    provenance: derived
+    note: 7 medium value fish/sea creatures pay 9x-18x.
+  big:
+    value: 60.0
+    provenance: derived
+    note: Hammerhead/Golden hammerhead 30x-60x.
+  gold:
+    value: 60.0
+    provenance: derived
+    note: Golden hammerhead shark 40x-60x.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson variant published.
+  boss:
+    value: 400.0
+    provenance: derived
+    note: Jade Toad 50x-400x / King Crab 50x-200x.
+  dragon:
+    value: 300.0
+    provenance: derived
+    note: Dragon King 10x-300x + lucky bonus.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon published.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No golden dragon distinguished.
+  toad:
+    value: 400.0
+    provenance: derived
+    note: Jade Toad pays 50x-400x.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue published.
+jackpot_boost:
+  boss: 1.0
+  dragon: 1.0
+  toad: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- mid
+- big
+- gold
+- boss
+- dragon
+- toad
+priority:
+  dragon: 2
+  boss: 2
+  toad: 2
+notes: 'Spadegaming Fishing War (2020-03-15). Up to 4 players. 3 modes: Junior 1p-£1, Expert 10p-£5, Godlike £1-£10. Special
+  creatures: Firestorm (30-100 free bullets), Thunder Hammer 30-100x, Azure Stone freeze 10s, Wealth Packet up to 200x, Awakening
+  Dragon 100-488x, Monkey King 100-688x, Pirate Ghost Ship up to 888x (co-op).'
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
