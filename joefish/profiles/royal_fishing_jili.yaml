@@ -1,0 +1,107 @@
+slug: royal_fishing_jili
+display_name: Royal Fishing
+vendor: Jili
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Royal-Fishing
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.97
+rtp_basis: SlotCatalog lists RTP 97%.
+max_win_multiple: 1000
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 2.0
+    provenance: derived
+    note: Small Fish 2x (SlotCatalog paytable).
+  min:
+    value: null
+    provenance: unset
+    note: No explicit minnow tier named; small used.
+  mid:
+    value: 9.0
+    provenance: derived
+    note: Mid-tier range 3x-12x (turtles/jellyfish/prawns/lobsters/octopus/piranhas); representative 9x.
+  big:
+    value: 25.0
+    provenance: derived
+    note: Large fish up to hammerhead 25x / mermaids 20x; representative 25x.
+  gold:
+    value: 55.0
+    provenance: derived
+    note: Golden Manta Ray 55x / Little Gold Fish 40x / Golden Clown Fish 50x.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson/red special variant published.
+  boss:
+    value: 300.0
+    provenance: derived
+    note: Ice Phoenix (Awaken Boss) 180x-300x; top boss reward range.
+  dragon:
+    value: 200.0
+    provenance: derived
+    note: Awakening Legend Dragon 120x-200x.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon variant published.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No explicit golden dragon named; legend dragon exists.
+  toad:
+    value: 120.0
+    provenance: derived
+    note: Golden Toad 50x-120x (Immortal Boss).
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue published.
+jackpot_boost:
+  boss: 1.0
+  dragon: 1.0
+  toad: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- mid
+- big
+- gold
+- boss
+- dragon
+- toad
+priority:
+  dragon: 2
+  boss: 2
+  toad: 2
+  gold: 1
+notes: 'Jili Royal Fishing (2021-10-12). Multiplayer shoot-em-up, 3 rooms (Joy/Regal/Qian Long), bets €0.10-€100. Features:
+  Target, Auto Fishing, Dragon Wrath (Regal/Qian Long), ChainLong King Wheel 135x-350x, Immortal/Awaken Bosses. Special fish:
+  Drill Bit Lobster 20-80x, Thunder Consecutive Hit 60x, Serial Bomb Crab 70x. HUD coords unset.'
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
