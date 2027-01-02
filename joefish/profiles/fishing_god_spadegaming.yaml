@@ -1,0 +1,103 @@
+slug: fishing_god_spadegaming
+display_name: Fishing God
+vendor: Spadegaming
+status: shadow
+platform: browser
+orientation: landscape
+source_urls:
+- url: https://slotcatalog.com/en/slots/Fishing-God
+  retrieved: '2026-01-02'
+  kind: aggregator
+modeled_rtp: 0.97
+rtp_basis: SlotCatalog lists RTP 97%.
+max_win_multiple: 888
+volatility: medium
+capture:
+  mode: browser
+  ref:
+  - 1366
+  - 768
+  rect: []
+hud_fields:
+  balance:
+    x: null
+    y: null
+    w: null
+    h: null
+  wager:
+    x: null
+    y: null
+    w: null
+    h: null
+values:
+  small:
+    value: 5.0
+    provenance: derived
+    note: Basic fish pay from x1 to x50; low end representative.
+  min:
+    value: 1.0
+    provenance: derived
+    note: Basic fish pays from x1 (lowest).
+  mid:
+    value: 50.0
+    provenance: derived
+    note: Basic fish up to x50 / average x30-x100; representative 50x.
+  big:
+    value: 100.0
+    provenance: derived
+    note: Average-valued beasts provide x30-x100.
+  gold:
+    value: null
+    provenance: unset
+    note: No gold variant named.
+  crimson:
+    value: null
+    provenance: unset
+    note: No crimson variant named.
+  boss:
+    value: 200.0
+    provenance: derived
+    note: Highest-paying fish deliver from x60 to x200.
+  dragon:
+    value: 888.0
+    provenance: derived
+    note: Dragon pays from x60 to x888.
+  silver_dragon:
+    value: null
+    provenance: unset
+    note: No silver dragon.
+  golden_dragon:
+    value: null
+    provenance: unset
+    note: No golden dragon distinguished.
+  toad:
+    value: null
+    provenance: unset
+    note: No toad published.
+  toad_statue:
+    value: null
+    provenance: unset
+    note: No toad statue published.
+jackpot_boost:
+  dragon: 1.0
+  boss: 1.0
+target_band:
+- 20
+- 60
+allow:
+- small
+- min
+- mid
+- big
+- boss
+- dragon
+priority:
+  dragon: 3
+  boss: 2
+notes: 'Spadegaming Fishing God (2020-05-10). 3 rooms Junior/Expert/Godlike. Bets $0.01-$10. Medium volatility, RTP 97%, max
+  888x. Special fish: Laser/Drill/Bomb Crab x120, Wheel Crab x300, Flash Jelly Fish x120, Firestorm (60-100 free bullets),
+  Dragon King x10-x300 + bonus. Golden Fortune Bag pick bonus up to x200.'
+adapter: browser
+signature: null
+rect: []
+cannon_anchor: null
